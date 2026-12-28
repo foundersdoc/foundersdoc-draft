@@ -571,3 +571,16 @@ test("0449 confirmed but no paper: invoice PDFs found by number, confirmed-paid 
   assert.deepEqual([e.title, e.folder, e.date], ["Invoice INV-2003", "Billing", "2026-09-24"]);
   assert.ok(invoicePattern("INV-2003").test(e.title), "the uploaded PDF is found by its invoice");
 });
+
+test("0450 the retainer panel: fee, period, last billed with its invoice, next renewal billing and how far through the year", async () => {
+  const { retainerCycle } = await import("./billing");
+  type C = import("./types").CosecCompany;
+  const c = { slug: "a", name: "A", fye: "06-30", data: { retainer: { period: "2026–2027", fee: 980, covers: ["AGM documents"], lastBilled: "2026-07-30", nextBilling: "2027-05-31" }, invoices: [{ number: "INV-1253", description: "Annual cosec retainer (2026)", amount: 980, issued: "2026-07-30", due: "2026-07-31" }] } } as unknown as C;
+  const x = retainerCycle(c, "2026-12-28")!;
+  assert.deepEqual([x.fee, x.period, x.lastBilled, x.lastInvoice, x.nextBilling, x.days, x.state], [980, "2026–2027", "2026-07-30", "INV-1253", "2027-05-31", 154, "later"]);
+  assert.ok(x.progress! > 0.48 && x.progress! < 0.5, "151 of 305 days gone");
+  assert.equal(retainerCycle(c, "2028-01-01")!.progress, 1, "kept within 0–1");
+  const noInv = retainerCycle({ ...c, data: { retainer: { renews: "2027-10", lastBilled: "2026-10-01" } } } as unknown as C, "2026-12-28")!;
+  assert.deepEqual([noInv.lastInvoice, noInv.nextBilling, noInv.progress, noInv.state], [undefined, undefined, undefined, "none"], "nothing made up");
+  assert.equal(retainerCycle({ ...c, data: {} } as unknown as C, "2026-12-28"), null);
+});
