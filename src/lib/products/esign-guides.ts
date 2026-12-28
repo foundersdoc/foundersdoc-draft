@@ -287,6 +287,10 @@ export const GUIDE_CARDS: { href: string; title: string; text: string }[] = [
   { href: "/e-signature/electronic-signature-vs-digital-signature", title: "Electronic vs digital signature", text: "What each one is, and which you need." },
   { href: "/e-signature/do-e-signatures-need-a-witness", title: "Do e-signatures need a witness?", text: "Which documents do, and why those are signed in ink." },
   { href: LAW_PATH, title: "Is e-signature legal in Singapore?", text: "The Electronic Transactions Act in plain English." },
+  /* 0444 */
+  { href: "/e-signature/is-e-signature-legal-in-uk", title: "Is e-signature legal in the UK?", text: "England and Wales: the law and the Law Commission, plainly." },
+  { href: "/e-signature/is-e-signature-legal-in-us", title: "Is e-signature legal in the US?", text: "The ESIGN Act and state laws, and what they exclude." },
+  { href: "/e-signature/is-e-signature-legal-in-australia", title: "Is e-signature legal in Australia?", text: "The Electronic Transactions Act and company deeds." },
   { href: COMPARE_PATH, title: "Best DocuSign alternatives", text: "DocuSign, Dropbox Sign, PandaDoc and FD Sign compared." },
 ];
 
@@ -297,6 +301,7 @@ export const guideBySlug = (slug: string): Guide | undefined => GUIDES.find((g) 
 export const GUIDE_RELATED: { title: string; href: string; text: string }[] = [
   { title: "FD Sign: e-signature for PDF and Word", href: "/e-signature", text: "what it does and what it costs" },
   { title: "Is e-signature legal in Singapore?", href: LAW_PATH, text: "the Electronic Transactions Act in plain English" },
+  { title: "Is e-signature legal in the UK, the US or Australia?", href: "/e-signature/is-e-signature-legal-in-uk", text: "the law in each, plainly (UK first; the page links the others)" },
   { title: "Best DocuSign alternatives", href: COMPARE_PATH, text: "DocuSign, Dropbox Sign, PandaDoc and FD Sign compared" },
   { title: "Free legal templates", href: "/templates", text: "draft the document first, then send it for signing" },
 ];

@@ -4,6 +4,7 @@ import { SITE, ORGANIZATION, ldJson, SHARE_IMAGE } from "@/lib/seo";
 import type { Product } from "@/lib/products/data";
 import { COMPARE_PATH, TOOLS } from "@/lib/products/compare";
 import { LAW_PATH } from "@/lib/products/esign-law";
+import { COUNTRY_LAWS } from "@/lib/products/esign-law-countries";
 import { GUIDES, GUIDE_CARDS, guidePath } from "@/lib/products/esign-guides";
 import { SplitHero, Disclaimer, Faqs, MoreTemplates, TemplateLd } from "../templates/parts";
 import TemplateCta from "../templates/TemplateCta";
@@ -135,6 +136,11 @@ export default function ProductPage({ p }: { p: Product }) {
               <li>
                 <Link href={LAW_PATH}>Is e-signature legal in Singapore?</Link>
               </li>
+              {COUNTRY_LAWS.map((c) => (
+                <li key={c.key}>
+                  <Link href={c.path}>{c.h1}</Link>
+                </li>
+              ))}
               {GUIDES.map((g) => (
                 <li key={g.slug}>
                   <Link href={guidePath(g)}>{g.short}</Link>
