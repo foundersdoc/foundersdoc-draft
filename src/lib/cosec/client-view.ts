@@ -1,4 +1,7 @@
-import type { CosecCompany } from "./types";
+import type { CosecCompany, CosecDocument } from "./types";
+
+/** 0452: with billing hidden, an invoice's PDF (Documents, Billing, or named after an invoice) is not the client's to see either. */
+export const isBillingDocument = (d: Pick<CosecDocument, "title" | "folder">) => /^billing$/i.test(d.folder) || /(^|[^a-z0-9])inv(oice)?[\s_-]*\d/i.test(d.title);
 import type { CosecEmail } from "./emails";
 
 /**
@@ -17,11 +20,14 @@ export function forClientView(c: CosecCompany): CosecCompany {
   void _plans;
   void _sender;
   void _emails;
+  const hide = !!d.billingHidden;
   return {
     ...c,
     data: {
       ...rest,
       filings: d.filings?.map((f) => (f.check ? { ...f, note: undefined } : f)),
+      /* 0452: billing kept from the client for now: no invoices, no retainer, no invoice documents */
+      ...(hide ? { invoices: [], retainer: undefined, documents: (d.documents ?? []).filter((x) => !isBillingDocument(x)) } : {}),
     },
   };
 }
@@ -29,7 +35,7 @@ export function forClientView(c: CosecCompany): CosecCompany {
 /** 0434: the stored files a client's login may open: their documents, and the attachments of the emails shown to them. */
 export function clientFilePaths(c: CosecCompany, shownEmails: Pick<CosecEmail, "attachments">[]): Set<string> {
   const out = new Set<string>();
-  for (const doc of c.data.documents ?? []) if (doc.path && !doc.teamOnly) out.add(doc.path);
+  for (const doc of c.data.documents ?? []) if (doc.path && !doc.teamOnly && !(c.data.billingHidden && isBillingDocument(doc))) out.add(doc.path);
   for (const e of shownEmails) for (const a of e.attachments ?? []) if (a.path) out.add(a.path);
   return out;
 }

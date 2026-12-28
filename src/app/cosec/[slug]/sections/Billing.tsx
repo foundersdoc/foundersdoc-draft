@@ -132,8 +132,29 @@ export default function Billing({ storage = null }: { storage?: Storage }) {
   /* 0411: what to invoice next (team only) */
   const bills = team ? toBill(c, today) : [];
 
+  /* 0452: billing kept from the client for now (Rachel, 28 Dec 2026) */
+  if (c.data.billingHidden && !team)
+    return (
+      <>
+        <PageHead title="Billing" desc="Our invoices to your company, and what is paid and outstanding." />
+        <section className="cs-box">
+          <div className="cs-box-h">
+            <h3>
+              <Icon name="receipt" size={16} /> Billing details coming soon
+            </h3>
+          </div>
+          <p className="cs-note">Your invoices and billing details will be shown here soon. If you need details of an invoice in the meantime, please reply to any of our emails and we will be happy to help.</p>
+        </section>
+      </>
+    );
+
   return (
     <>
+      {team && c.data.billingHidden && (
+        <p className="cs-banner" role="status">
+          <Icon name="eye" /> Hidden from the client: they see &ldquo;Billing details coming soon&rdquo; instead of these invoices, the retainer and invoice documents.
+        </p>
+      )}
       <PageHead title="Billing" desc={team ? "Invoices and the retainer. Mark an invoice paid when the money is in." : "Our invoices to your company, and what is paid and outstanding."}>
         <ActionButton label="Add invoice" teamOnly render={(close) => <InvoiceForm title="Add an invoice" submit="Add" onClose={close} change={(inv) => (x) => addInvoice(x, inv)} />} />
       </PageHead>
