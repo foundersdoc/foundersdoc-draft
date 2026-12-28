@@ -1,8 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { siteUrl } from "@/lib/billing/stripe";
 import { SendError, finishConnect } from "@/lib/cosec/sender-server";
-import { teamNotice } from "@/lib/sign/slack";
-import { cosecChannel } from "@/lib/cosec/access";
+import { cosecNotice } from "@/lib/cosec/access";
 import { teamLogin } from "../team";
 
 /** GET /api/cosec/senders/callback (0433): Microsoft sends the mailbox's holder back here; the token is kept, encrypted. */
@@ -22,7 +21,7 @@ export async function GET(req: NextRequest) {
   if (error) return back(`err=${encodeURIComponent(error === "access_denied" ? "The sign-in was cancelled." : "Microsoft did not allow the connection. The mailbox's company may need its admin to approve the app once.")}`);
   try {
     const address = await finishConnect(q.get("state"), req.cookies.get("cs_ms_n")?.value, q.get("code"), origin);
-    await teamNotice(`📨 Cosec: the sending mailbox ${address} is connected. AGM emails can now be sent from the dashboard after approval.`, cosecChannel()).catch(() => false);
+    await cosecNotice(`📨 Cosec: the sending mailbox ${address} is connected. AGM emails can now be sent from the dashboard after approval.`).catch(() => false);
     return back("connected=1");
   } catch (e) {
     if (!(e instanceof SendError)) console.error("[cosec senders]", e);

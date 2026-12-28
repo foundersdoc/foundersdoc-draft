@@ -32,6 +32,34 @@ export const cleanEmail = (raw: unknown) => String(raw ?? "").trim().toLowerCase
 export const isEmail = (e: string) => EMAIL.test(e) && e.length <= 200;
 export const cosecChannel = () => process.env.COSEC_SLACK_CHANNEL?.trim() ?? "";
 
+/**
+ * 0446: a Cosec notice (🔓 sign-in, 🎁 first visit, 👀 back, 💳 payment, 📥 request, AGM emails) in COSEC_SLACK_CHANNEL,
+ * posted as "FD Cosec" rather than "FD Sign". It goes through Cosec's own Zap when COSEC_SLACK_HOOK_URL is set (that Zap's
+ * Slack step carries the FD Cosec name and icon; bot_name is sent too, for mapping). Without it, FD Sign's route as before.
+ */
+export async function cosecNotice(text: string): Promise<boolean> {
+  const channel = cosecChannel();
+  if (!text || !channel) return false;
+  const hook = process.env.COSEC_SLACK_HOOK_URL?.trim() ?? "";
+  if (!/^https:\/\/hooks\.zapier\.com\//.test(hook)) return teamNotice(text, channel);
+  try {
+    const res = await fetch(hook, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text, ref: "", thread_ts: "", slack_channel: channel, test_mode: false, bot_name: "FD Cosec" }),
+      signal: AbortSignal.timeout(8000),
+    });
+    return res.ok;
+  } catch (e) {
+    console.error("[cosec] notice hand-over failed:", e);
+    return false;
+  }
+}
+
+/** Which route a Cosec notice takes, for the team's Slack test (no secrets: never the hook itself). */
+export const cosecNoticeRoute = () =>
+  /^https:\/\/hooks\.zapier\.com\//.test(process.env.COSEC_SLACK_HOOK_URL?.trim() ?? "") ? "the FD Cosec Zap (COSEC_SLACK_HOOK_URL)" : "the FD Sign Zap (COSEC_SLACK_HOOK_URL not set)";
+
 /** The dashboards this address may open, oldest first. Archived ones are left out. */
 export async function dashboardsOf(email: string): Promise<Dashboard[]> {
   const db = supabaseAdmin();
@@ -95,7 +123,7 @@ export async function afterSignIn(email: string, isFounder: boolean): Promise<st
   const company = (await dashboardsOf(email))[0];
   if (!company) return "/cosec/access";
   if (!isFounder && !/@foundersdoc\.com$/.test(email)) {
-    await teamNotice(`🔓 ${maskEmail(email)} has just signed in to the ${company.name} Cosec dashboard`, cosecChannel()).catch(() => false);
+    await cosecNotice(`🔓 ${maskEmail(email)} has just signed in to the ${company.name} Cosec dashboard`).catch(() => false);
   }
   return `/cosec/${company.slug}`;
 }

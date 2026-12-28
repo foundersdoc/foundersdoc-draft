@@ -3,9 +3,8 @@ import { randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { isAdminClientConfigured, supabaseAdmin } from "@/lib/supabase/admin";
 import { isStripeConfigured, stripe } from "@/lib/billing/stripe";
-import { teamNotice } from "@/lib/sign/slack";
 import { maskEmail } from "@/lib/sign/code";
-import { cosecChannel } from "./access";
+import { cosecNotice } from "./access";
 import { clientFilePaths } from "./client-view";
 import { downloadPrice, on, priceLabel } from "./downloads";
 import type { CosecCompany } from "./types";
@@ -79,7 +78,7 @@ export async function confirmDownload(sessionId: string): Promise<{ slug: string
     const up = await db.from("cosec_downloads").update({ status: "paid", paid_at: new Date().toISOString(), amount_cents: session.amount_total ?? undefined }).eq("id", row.id).eq("status", "pending").select("id");
     if ((up.data ?? []).length) {
       const who = row.email ? maskEmail(row.email) : "A client";
-      await teamNotice(`💳 ${who} paid ${priceLabel(session.amount_total ?? switches().price)} to download a document from the ${row.cosec_companies.name} Cosec dashboard`, cosecChannel()).catch(() => undefined);
+      await cosecNotice(`💳 ${who} paid ${priceLabel(session.amount_total ?? switches().price)} to download a document from the ${row.cosec_companies.name} Cosec dashboard`).catch(() => undefined);
     }
   }
   return { slug: row.cosec_companies.slug, path: row.path };

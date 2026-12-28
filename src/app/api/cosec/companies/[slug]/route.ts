@@ -6,9 +6,8 @@ import { saveDemoSelf, setDemo } from "@/lib/cosec/demo-store";
 import { loadCompany } from "@/lib/cosec/load";
 import { memberChange } from "@/lib/cosec/member";
 import { todaySg } from "@/lib/cosec/edit";
-import { cosecChannel } from "@/lib/cosec/access";
+import { cosecNotice } from "@/lib/cosec/access";
 import { isAdminClientConfigured, supabaseAdmin } from "@/lib/supabase/admin";
-import { teamNotice } from "@/lib/sign/slack";
 
 /**
  * Save a cosec client's file after an edit (0366). Founders Doc admins, and
@@ -49,7 +48,7 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ slug
       const saved = await mq.select("slug");
       if (saved.error) return Response.json({ error: "Could not save." }, { status: 400 });
       if (!saved.data?.length) return Response.json({ error: "This page has changed since you opened it. Reload the page and try again.", conflict: true }, { status: 409 });
-      await teamNotice(`📥 Client request on the ${current?.name ?? slug} Cosec dashboard: ${change.note}`, cosecChannel()).catch(() => false);
+      await cosecNotice(`📥 Client request on the ${current?.name ?? slug} Cosec dashboard: ${change.note}`).catch(() => false);
       return Response.json({ ok: true });
     }
   }

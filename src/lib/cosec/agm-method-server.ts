@@ -3,8 +3,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { generateDraft } from "@/lib/ai/provider";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { isAdminClientConfigured, supabaseAdmin } from "@/lib/supabase/admin";
-import { teamNotice } from "@/lib/sign/slack";
-import { cosecChannel } from "./access";
+import { cosecNotice } from "./access";
 import { getDemo, setDemo } from "./demo-store";
 import { AGM_AI_SYSTEM, agmAiUser, answerLine, checkAnswer, isWay, longDay, mergeAi, planOf, readByRule, withPlan } from "./agm-method";
 import { SITE_SENDER, type SenderProfile } from "./sender";
@@ -158,7 +157,7 @@ export async function submitAgmAnswer(raw: { t?: unknown; way?: unknown; venue?:
     if (up.error) throw new AgmError("Could not save your answer. Please try again.", 503);
     if (!up.data?.length) continue; /* the file changed in between: read it again */
     await db.from("cosec_agm_links").update({ answered_at: new Date().toISOString() }).eq("token_hash", l.token_hash);
-    await teamNotice(`🗓️ ${row.name}: ${line}`, cosecChannel()).catch(() => false);
+    await cosecNotice(`🗓️ ${row.name}: ${line}`).catch(() => false);
     return line;
   }
   throw new AgmError("Could not save your answer. Please try again.", 409);

@@ -6,8 +6,7 @@
 
 import { getUser, isAdmin } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
-import { isSlackConfigured, teamNotice } from "@/lib/sign/slack";
-import { cosecChannel } from "@/lib/cosec/access";
+import { cosecChannel, cosecNotice, cosecNoticeRoute } from "@/lib/cosec/access";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -18,8 +17,8 @@ export async function GET() {
   if (isSupabaseConfigured() && !(await isAdmin())) return json({ error: "Founders Doc team only." }, 403);
   const channel = cosecChannel();
   if (!channel) return json({ ok: false, problem: "COSEC_SLACK_CHANNEL is not set in Vercel (or the site was not redeployed after adding it)." });
-  const via = isSlackConfigured() ? "the Zap behind SIGN_SLACK_HOOK_URL" : "the FD Sign activity Zap";
-  const sent = await teamNotice("🧪 Test: Cosec Slack notifications are working. Sent from the dashboard by the Founders Doc team; please ignore.", channel).catch(() => false);
+  const via = cosecNoticeRoute();
+  const sent = await cosecNotice("🧪 Test: Cosec Slack notifications are working. Sent from the dashboard by the Founders Doc team; please ignore.").catch(() => false);
   return json({
     ok: sent,
     channel,

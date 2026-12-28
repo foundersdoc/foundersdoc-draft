@@ -3,8 +3,7 @@ import { randomUUID } from "node:crypto";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { isAdminClientConfigured, supabaseAdmin } from "@/lib/supabase/admin";
 import { okSecret, seal, sign, unseal, verify } from "@/lib/onpoint/seal";
-import { teamNotice } from "@/lib/sign/slack";
-import { cosecChannel } from "./access";
+import { cosecNotice } from "./access";
 import { agmEmail } from "./agm-method";
 import { agmLinkHash, createAgmLink, revokeAgmLink } from "./agm-method-server";
 import { SITE_SENDER, canApprove, checkSender, outboxRights, previewBanner, sendReady, senderOf, type OutboxItem, type SenderProfile } from "./sender";
@@ -362,7 +361,7 @@ export async function requestSend(o: { c: CosecCompany; fye: string; ways: AgmWa
   const banner = previewBanner({ to: o.to, requestedBy: o.by, approveUrl });
   const html = preview.html.replace(/<body([^>]*)>/, `<body$1>${banner.html}`).replace(new RegExp(`${approveUrl.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\?way=[a-z]+`, "g"), approveUrl);
   await sendAs(s, { to: s.previewTo, subject: `[For approval] ${mail.subject}`, html }).catch(() => undefined);
-  await teamNotice(`✉️ ${o.c.name}: the AGM email to ${o.to.join(", ")} is waiting for approval (asked by ${o.by}).`, cosecChannel()).catch(() => false);
+  await cosecNotice(`✉️ ${o.c.name}: the AGM email to ${o.to.join(", ")} is waiting for approval (asked by ${o.by}).`).catch(() => false);
   return item;
 }
 
@@ -402,7 +401,7 @@ export async function approveSend(id: string, slug: string, by: string, clientNa
     else mem().outbox.set(id, { ...mem().outbox.get(id)!, status: "failed", error: why });
     throw new SendError(`${why} Nothing was sent. You can ask again, or download the draft.`, 502);
   }
-  await teamNotice(`📨 ${clientName}: the AGM email was sent to ${o.to.join(", ")} (approved by ${by}).`, cosecChannel()).catch(() => false);
+  await cosecNotice(`📨 ${clientName}: the AGM email was sent to ${o.to.join(", ")} (approved by ${by}).`).catch(() => false);
   return { ...o, status: "sent", decidedBy: by, decidedAt: new Date().toISOString() };
 }
 
