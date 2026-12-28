@@ -114,7 +114,6 @@ function RetainerPanel({ x, team }: { x: RetainerCycle; team: boolean }) {
           </li>
         ))}
       </ol>
-      <p className="cs-note cs-ret-foot">Disbursements and ad hoc matters are charged separately.</p>
     </section>
   );
 }
