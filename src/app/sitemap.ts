@@ -6,6 +6,7 @@ import { loadDocTypes } from "@/lib/doctypes.server";
 import { PUBLIC_PAGES, SITE } from "@/lib/seo";
 import { COMPARE_PATH } from "@/lib/products/compare";
 import { LAW_PATH } from "@/lib/products/esign-law";
+import { COUNTRY_LAWS } from "@/lib/products/esign-law-countries";
 import { GUIDES, GUIDES_UPDATED, guidePath } from "@/lib/products/esign-guides";
 import { TEMPLATES_UPDATED, templatePaths } from "@/lib/templates/data";
 
@@ -39,6 +40,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     page(COMPARE_PATH, 0.7),
     /* 0238: is e-signature legal in Singapore? (the Electronic Transactions Act, plainly) */
     page(LAW_PATH, 0.7),
+    /* 0444: is e-signature legal in the UK, the US and Australia? */
+    ...COUNTRY_LAWS.map((c) => page(c.path, 0.7)),
     /* 0242: the FD Sign guides (how to sign a PDF online, electronic vs digital signature, witnesses) */
     ...GUIDES.map((g) => page(guidePath(g), 0.7, GUIDES_UPDATED)),
     ...docs.map((d) => page(draftHref(d.slug), d.slug === "nda" ? 0.9 : 0.8)),
