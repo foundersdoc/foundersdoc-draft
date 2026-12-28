@@ -30,6 +30,10 @@
       "schedule": "0 4 * * 5"
     },
     {
+      "path": "/api/cosec/billing-reminders",
+      "schedule": "15 1 * * *"
+    },
+    {
       "path": "/api/booking/cron",
       "schedule": "5 * * * *"
     }

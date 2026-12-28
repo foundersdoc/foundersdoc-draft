@@ -2,7 +2,7 @@ import { daysUntil, deadlinesFor, invoiceStatus, nextDeadline, type Deadline } f
 import { officerChecks } from "./checks";
 import { REQUEST_STEPS, openRequests, requestAge, stepOf } from "./requests";
 import type { CosecCompany } from "./types";
-import { toBill, type ToBill } from "./billing";
+import { retainerView, toBill, type RetainerView, type ToBill } from "./billing";
 
 /**
  * Every client at a glance, for the team's list (0368): what is overdue,
@@ -26,6 +26,8 @@ export type ClientRow = {
   openRequests: number;
   /** 0411: invoices to issue (the retainer from 30 days before, completed requests with a fee) */
   toBill: ToBill[];
+  /** 0447: where the annual retainer stands */
+  retainer: RetainerView;
 };
 
 export type Upcoming = { company: CosecCompany; deadline: Deadline; days: number };
@@ -46,6 +48,7 @@ export function clientRow(c: CosecCompany, today: string): ClientRow {
     withClient: d.filter((x) => x.status !== "done" && x.waitingOn === "client").length + openRequests(c).filter((r) => r.waitingOn === "client").length,
     openRequests: openRequests(c).length,
     toBill: toBill(c, today),
+    retainer: retainerView(c, today),
   };
 }
 

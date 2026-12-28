@@ -1,6 +1,7 @@
 import "server-only";
 import { cache } from "react";
 import { createClient } from "@/lib/supabase/server";
+import { isAdminClientConfigured, supabaseAdmin } from "@/lib/supabase/admin";
 import type { CosecCompany, CosecData } from "./types";
 
 /** A row of public.cosec_companies (157) as the page uses it. Row-level
@@ -55,6 +56,16 @@ export const loadCompany = cache(async (slug: string): Promise<CosecCompany | nu
 export async function loadCompanies(): Promise<CosecCompany[]> {
   const db = await createClient();
   const read = (cols: string) => db.from("cosec_companies").select(cols).order("name");
+  let res = await read(COLUMNS);
+  if (noColumn(res.error)) res = await read(BASE);
+  if (res.error || !res.data) return [];
+  return (res.data as unknown as Row[]).map(toCompany);
+}
+
+/** 0447: every company, read with the service key, for jobs that run with nobody signed in (the daily billing reminders). */
+export async function loadCompaniesForJobs(): Promise<CosecCompany[]> {
+  if (!isAdminClientConfigured()) return [];
+  const read = (cols: string) => supabaseAdmin().from("cosec_companies").select(cols).order("name");
   let res = await read(COLUMNS);
   if (noColumn(res.error)) res = await read(BASE);
   if (res.error || !res.data) return [];

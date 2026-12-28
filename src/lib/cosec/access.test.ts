@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { COSEC_ACCESS_PAGES, COSEC_ACCESS_STEPS, COSEC_CODE_MINUTES, COSEC_GO, COSEC_HERO, cosecAccessEmail, cosecCodeEmail, cosecSection, cosecTag } from "./access-email";
@@ -131,4 +133,18 @@ test("a client's login: an open request can be cancelled; nothing else can chang
   not({ ...two, data: { ...two.data, requests: two.data.requests?.slice(0, 1) } } as CosecCompany, "deleting a request");
   not({ ...two, data: { ...two.data, requests: [...(two.data.requests ?? []), { id: "R-0009", kind: "Free work for nothing", title: "x", status: "received", waitingOn: "fd", opened: TODAY }] } } as unknown as CosecCompany, "a kind that is not on the list");
   not({ ...two, data: { ...two.data, requests: [{ ...(two.data.requests ?? [])[1] }, { ...(two.data.requests ?? [])[0] }, { id: "R-0003", kind: "Share transfer", title: "x", status: "received", waitingOn: "fd", opened: TODAY }] } } as unknown as CosecCompany, "reordering");
+});
+
+test("0446: Cosec notices post as FD Cosec, through Cosec's own Zap when it is set, else FD Sign's route as before", () => {
+  const read = (f: string) => readFileSync(join(process.cwd(), f), "utf8");
+  const lib = read("src/lib/cosec/access.ts");
+  assert.match(lib, /export async function cosecNotice\(text: string\)/);
+  assert.match(lib, /COSEC_SLACK_HOOK_URL/);
+  assert.match(lib, /bot_name: "FD Cosec"/);
+  assert.match(lib, /return teamNotice\(text, channel\)/, "without its own Zap, the notice still goes out the old way");
+  for (const f of ["src/lib/cosec/access.ts", "src/lib/cosec/visits-server.ts", "src/lib/cosec/downloads-server.ts", "src/lib/cosec/sender-server.ts",
+    "src/lib/cosec/agm-method-server.ts", "src/app/api/cosec/companies/[slug]/route.ts", "src/app/api/cosec/senders/callback/route.ts", "src/app/api/cosec/slack-test/route.ts"]) {
+    assert.ok(!/teamNotice\([^;]*cosecChannel\(\)\)/.test(read(f)), `${f} posts Cosec notices through cosecNotice`);
+  }
+  assert.ok(!/hooks\.zapier\.com\/hooks\/catch/.test(lib), "no hook address in the code");
 });
