@@ -84,6 +84,12 @@ export type CosecInvoice = {
   paidUndated?: boolean;
 };
 
+/**
+ * 0453 (Rachel, 28 Dec 2026, Tapmad: "We should flag this in the dashboard as an issue that should be resolved. Eg 1
+ * Unresolved Item"): a matter that is not a dated filing or a client request, such as a document that may never have
+ * been lodged. `client`: shown on the client's dashboard too (otherwise the team's only). Resolved ones are kept.
+ */
+export type CosecIssue = { id: string; title: string; detail?: string; opened: string; resolved?: string; client?: boolean };
 /** `by`: the initials of the team member who made the change (0373), shown to the team only. */
 export type CosecEvent = { date: string; text: string; by?: string };
 
@@ -174,6 +180,8 @@ export type CosecData = {
   filings?: CosecFiling[];
   documents?: CosecDocument[];
   invoices?: CosecInvoice[];
+  /** 0453: unresolved items (see CosecIssue). */
+  issues?: CosecIssue[];
   /** 0452 (Rachel, 28 Dec 2026, SimPaisa: "Dont put any invoice in the dashboard for now as their billings are
    *  intermingled. Just put something like coming soon or request for more details"): the client sees "Billing
    *  details coming soon" instead of invoices, the retainer and invoice documents. The team still sees everything. */
