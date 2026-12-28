@@ -76,7 +76,7 @@ export default function Overview() {
   const shortcuts: { href: string; icon: IconName; label: string; value: string; tone?: "bad" }[] = [
     { href: `${base}/people`, icon: "users", label: "People and shares", value: holders ? `${holders} shareholder${holders === 1 ? "" : "s"}` : "Directors and shareholders" },
     { href: `${base}/documents`, icon: "folder", label: "Documents", value: docs ? `${docs} document${docs === 1 ? "" : "s"}` : "Nothing uploaded yet" },
-    ...(noBilling ? [] : [{ href: `${base}/billing`, icon: "receipt" as const, label: "Billing", value: owed.due + owed.overdue > 0 ? `${money(owed.due + owed.overdue, currency)} outstanding` : "Nothing to pay", tone: lateN ? ("bad" as const) : undefined }]),
+    ...(noBilling ? [] : [{ href: `${base}/billing`, icon: "receipt" as const, label: "Billing", value: c.data.billingHidden && !team ? "Coming soon" : owed.due + owed.overdue > 0 ? `${money(owed.due + owed.overdue, currency)} outstanding` : "Nothing to pay", tone: lateN ? ("bad" as const) : undefined }]),
     { href: `${base}/requests`, icon: "inbox", label: "Requests", value: requests.length ? `${requests.length} open` : "Nothing open" },
   ];
 

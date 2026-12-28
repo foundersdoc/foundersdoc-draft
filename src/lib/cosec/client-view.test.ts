@@ -70,3 +70,29 @@ test("0443: an officer who ceased with the date not on file is a former officer,
   assert.deepEqual(sec.rows.find((r) => r[0] === "Sample Secretary One")!.slice(4), ["Date not on file", "Ceased"]);
   assert.deepEqual(sec.rows.find((r) => r[0] === "Sample Secretary Two")!.slice(4), ["", "Current"]);
 });
+
+test("0452 billing hidden: the client gets no invoices, no retainer and no invoice documents; the team's copy keeps them", async () => {
+  const { forClientView, clientFilePaths, isBillingDocument } = await import("./client-view");
+  type C = import("./types").CosecCompany;
+  const c = {
+    slug: "acme", name: "Acme Sample Pte. Ltd.", fye: "06-30",
+    data: {
+      billingHidden: true,
+      retainer: { period: "2026–2027", fee: 980, nextBilling: "2027-05-31" },
+      invoices: [{ number: "INV-2001", description: "Retainer", amount: 980, issued: "2026-07-30", due: "2026-07-31" }],
+      documents: [
+        { title: "Invoice INV-2001", folder: "Billing", path: "acme/1.pdf" },
+        { title: "INV_2002 receipt", folder: "Other", path: "acme/2.pdf" },
+        { title: "Bizfile - 18 Mar 2026", folder: "Bizfile", path: "acme/3.pdf" },
+      ],
+    },
+  } as unknown as C;
+  const v = forClientView(c);
+  assert.deepEqual([v.data.invoices, v.data.retainer, v.data.documents?.map((d) => d.title)], [[], undefined, ["Bizfile - 18 Mar 2026"]]);
+  assert.deepEqual([...clientFilePaths(c, [])], ["acme/3.pdf"], "the invoice PDFs cannot be opened by the client's login either");
+  assert.equal(c.data.invoices?.length, 1, "the team's copy is untouched");
+  assert.equal(isBillingDocument({ title: "Investment agreement", folder: "Other" }), false, "other documents stay");
+  assert.equal(isBillingDocument({ title: "Invoice INV-1117", folder: "Other" }), true);
+  const shown = forClientView({ ...c, data: { ...c.data, billingHidden: undefined } } as C);
+  assert.equal(shown.data.invoices?.length, 1, "not hidden: unchanged");
+});

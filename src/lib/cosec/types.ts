@@ -174,6 +174,10 @@ export type CosecData = {
   filings?: CosecFiling[];
   documents?: CosecDocument[];
   invoices?: CosecInvoice[];
+  /** 0452 (Rachel, 28 Dec 2026, SimPaisa: "Dont put any invoice in the dashboard for now as their billings are
+   *  intermingled. Just put something like coming soon or request for more details"): the client sees "Billing
+   *  details coming soon" instead of invoices, the retainer and invoice documents. The team still sees everything. */
+  billingHidden?: boolean;
   /** The retainer: billing period and the month it renews. 0411: Founders Doc's yearly fee (S$, no GST shown),
    *  the next date to bill it and the last time it was billed (lib/cosec/billing.ts). */
   retainer?: { period: string; renews?: string; covers?: string[]; fee?: number; nextBilling?: string; lastBilled?: string };
