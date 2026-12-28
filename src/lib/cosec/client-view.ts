@@ -26,6 +26,8 @@ export function forClientView(c: CosecCompany): CosecCompany {
     data: {
       ...rest,
       filings: d.filings?.map((f) => (f.check ? { ...f, note: undefined } : f)),
+      /* 0453: only the unresolved items the team chose to show the client, and only open ones */
+      issues: (d.issues ?? []).filter((x) => x.client && !x.resolved),
       /* 0452: billing kept from the client for now: no invoices, no retainer, no invoice documents */
       ...(hide ? { invoices: [], retainer: undefined, documents: (d.documents ?? []).filter((x) => !isBillingDocument(x)) } : {}),
     },

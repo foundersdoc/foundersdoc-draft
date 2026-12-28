@@ -28,6 +28,8 @@ export type ClientRow = {
   toBill: ToBill[];
   /** 0447: where the annual retainer stands */
   retainer: RetainerView;
+  /** 0453: unresolved items still open */
+  issues: number;
 };
 
 export type Upcoming = { company: CosecCompany; deadline: Deadline; days: number };
@@ -49,6 +51,7 @@ export function clientRow(c: CosecCompany, today: string): ClientRow {
     openRequests: openRequests(c).length,
     toBill: toBill(c, today),
     retainer: retainerView(c, today),
+    issues: (c.data.issues ?? []).filter((x) => !x.resolved).length,
   };
 }
 

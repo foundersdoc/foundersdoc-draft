@@ -6,7 +6,9 @@ import { openRequests, requestAge } from "@/lib/cosec/requests";
 import { officerChecks } from "@/lib/cosec/checks";
 import { promosFor } from "@/lib/cosec/promo";
 import Icon, { type IconName } from "../../ui/Icon";
-import { useFile } from "../../ui/kit";
+import { ActionButton, Field, FormModal, RowMenu, Select, TextArea, str, useFile } from "../../ui/kit";
+import { addIssue, removeIssue, reopenIssue, resolveIssue, updateIssue } from "@/lib/cosec/edit";
+import type { CosecIssue } from "@/lib/cosec/types";
 import { day, fyeLabel, money, relDays } from "../../ui/format";
 import Who from "../../ui/Who";
 import { sharesText } from "@/lib/cosec/shares";
@@ -34,6 +36,27 @@ const SHOWN = 4;
 const R = 26;
 const C = 2 * Math.PI * R;
 
+/** 0453: add or edit an unresolved item (the team's). */
+function IssueForm({ x, title, submit, onClose }: { x?: CosecIssue; title: string; submit: string; onClose: () => void }) {
+  const { today } = useFile();
+  return (
+    <FormModal
+      title={title}
+      submit={submit}
+      onClose={onClose}
+      change={(f) => {
+        const v = { title: str(f, "title"), detail: str(f, "detail") || undefined, opened: str(f, "opened"), client: str(f, "client") === "yes" };
+        return (c) => (x ? updateIssue(c, x.id, v) : addIssue(c, v));
+      }}
+    >
+      <Field label="What is unresolved" name="title" value={x?.title} placeholder="e.g. Amended constitution not lodged with ACRA" required full />
+      <TextArea label="Details" name="detail" value={x?.detail} placeholder="What we know, and what is needed to resolve it" />
+      <Field label="Raised on" name="opened" type="date" value={x?.opened ?? today} required />
+      <Select label="Shown to the client?" name="client" value={x?.client ? "yes" : "no"} options={[["no", "No: the team only"], ["yes", "Yes: also on the client's dashboard"]]} />
+    </FormModal>
+  );
+}
+
 type Attention = { tone: "bad" | "warn" | "info"; icon: IconName; text: string; sub?: string; href: string };
 
 export default function Overview() {
@@ -59,7 +82,12 @@ export default function Overview() {
   const nowAt = at < 0 ? null : ((at + 0.5 + days(steps[at].date, today) / Math.max(1, days(steps[at].date, steps[at + 1].date))) / steps.length) * 100;
   /* 0375: a dashboard its owner keeps has no billing to show until Founders Doc invoices them. */
   const noBilling = self && !invoices.length;
+  /* 0453: unresolved items first (a client's view only carries those the team chose to show) */
+  const issues = c.data.issues ?? [];
+  const openIssues = issues.filter((x) => !x.resolved);
+  const resolvedN = issues.length - openIssues.length;
   const attention: Attention[] = [
+    ...openIssues.map((x): Attention => ({ tone: "bad", icon: "alert", text: `Unresolved: ${x.title}`, sub: `Raised ${day(x.opened)} · details below`, href: `${base}#unresolved` })),
     ...deadlines.filter((d) => d.status === "overdue").map((d): Attention => ({ tone: "bad", icon: "alert", text: `${d.title} is overdue`, sub: `Was due ${day(d.due)} · ${relDays(daysUntil(d.due, today))}`, href: `${base}/deadlines` })),
     ...deadlines.filter((d) => d.status === "soon").map((d): Attention => ({ tone: "warn", icon: "calendar", text: `${d.title} due ${relDays(daysUntil(d.due, today))}`, sub: day(d.due), href: `${base}/deadlines` })),
     ...deadlines.filter((d) => d.status === "check").map((d): Attention => ({ tone: "info", icon: "info", text: `To confirm: ${d.title}`, sub: d.note, href: `${base}/deadlines` })),
@@ -199,6 +227,77 @@ export default function Overview() {
           </section>
         )}
       </div>
+
+      {(openIssues.length > 0 || (team && edit)) && (
+        <section className="cs-box cs-issues" id="unresolved">
+          <div className="cs-box-h">
+            <h3>
+              <Icon name="alert" size={16} /> Unresolved items {openIssues.length > 0 && <span className="cs-todo-n">{openIssues.length}</span>}
+            </h3>
+            <ActionButton label="Add item" small teamOnly render={(close) => <IssueForm title="Add an unresolved item" submit="Add" onClose={close} />} />
+          </div>
+          {openIssues.length ? (
+            <ul className="cs-issue-list">
+              {openIssues.map((x) => (
+                <li key={x.id}>
+                  <span className="cs-issue-ic">
+                    <Icon name="alert" size={15} />
+                  </span>
+                  <span className="cs-issue-t">
+                    <b>{x.title}</b>
+                    {x.detail && <span className="cs-issue-d">{x.detail}</span>}
+                    <span className="cs-sub">
+                      Raised {day(x.opened)}
+                      {team ? (x.client ? " · Shown to the client" : " · Team only") : ""}
+                    </span>
+                  </span>
+                  <RowMenu
+                    teamOnly
+                    primary={{
+                      label: "Resolved",
+                      icon: "check",
+                      render: (close) => (
+                        <FormModal title={`Mark “${x.title}” resolved`} submit="Mark resolved" saved="Marked resolved" onClose={close} change={(f) => (cc) => resolveIssue(cc, x.id, str(f, "date"))}>
+                          <Field label="Resolved on" name="date" type="date" value={today} required />
+                        </FormModal>
+                      ),
+                    }}
+                    items={[
+                      { label: "Edit", icon: "edit", render: (close) => <IssueForm x={x} title="Edit unresolved item" submit="Save" onClose={close} /> },
+                      { label: "Remove", icon: "trash", danger: true, render: (close) => <FormModal title={`Remove “${x.title}”?`} intro="It comes off the dashboard. Mark it resolved instead if it has been dealt with." submit="Remove" danger onClose={close} change={() => (cc) => removeIssue(cc, x.id)} /> },
+                    ]}
+                  />
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="cs-note">Nothing unresolved. Add an item for anything that needs resolving but is not a filing or a request (for example, a document that may never have been lodged).</p>
+          )}
+          {team && resolvedN > 0 && (
+            <details className="cs-issue-done">
+              <summary>{resolvedN} resolved</summary>
+              <ul className="cs-issue-list">
+                {issues
+                  .filter((x) => x.resolved)
+                  .map((x) => (
+                    <li key={x.id}>
+                      <span className="cs-issue-ic ok">
+                        <Icon name="check" size={15} />
+                      </span>
+                      <span className="cs-issue-t">
+                        <b>{x.title}</b>
+                        <span className="cs-sub">
+                          Raised {day(x.opened)} · resolved {day(x.resolved)}
+                        </span>
+                      </span>
+                      <RowMenu teamOnly items={[{ label: "Reopen", icon: "undo", render: (close) => <FormModal title={`Reopen “${x.title}”?`} submit="Reopen" onClose={close} change={() => (cc) => reopenIssue(cc, x.id)} /> }]} />
+                    </li>
+                  ))}
+              </ul>
+            </details>
+          )}
+        </section>
+      )}
 
       <nav className="cs-short" aria-label="Shortcuts">
         {shortcuts.map((x) => (

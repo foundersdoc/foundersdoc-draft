@@ -81,6 +81,7 @@ export default async function CosecClientsPage() {
     outstanding: r.outstanding,
     withClient: r.withClient,
     openRequests: r.openRequests,
+    issues: r.issues,
     retainer: r.company.managed === "self" ? undefined : { state: r.retainer.state, next: r.retainer.nextBilling, days: r.retainer.days, fee: r.retainer.fee, invoice: r.retainer.invoice },
   });
   const list: ClientListRow[] = [...rows, ...archived].map(toRow);

@@ -482,3 +482,51 @@ export function removeRegisterEntry(c: C, register: "controllers" | "nomineeDire
 export function setArchived(c: C, on: boolean, date = todaySg()): C {
   return log({ ...c, status: on ? "Archived" : "Live" }, on ? "Client archived" : "Client made live again", date);
 }
+
+/* ── 0453: unresolved items ─────────────────────────────────────────────── */
+
+export type NewIssue = { title: string; detail?: string; opened: string; client?: boolean };
+const findIssue = (c: C, id: string) => {
+  const i = (c.data.issues ?? []).findIndex((x) => x.id === id);
+  need(i >= 0, "That item is no longer on the file. Reload the page.");
+  return i;
+};
+const longText = (s?: string) => (s && s.trim() ? s.trim().replace(/[ \t]+/g, " ").slice(0, 1200) : undefined);
+
+export function addIssue(c: C, x: NewIssue): C {
+  const title = clean(x.title);
+  need(title, "Say in a few words what is unresolved.");
+  need(isDate(x.opened), "Choose the date it was raised.");
+  const n = Math.max(0, ...(c.data.issues ?? []).map((v) => Number(v.id.replace(/\D/g, "")) || 0)) + 1;
+  const item = { id: `U-${String(n).padStart(4, "0")}`, title: title as string, detail: longText(x.detail), opened: x.opened, client: x.client || undefined };
+  return { ...c, data: { ...c.data, issues: [...(c.data.issues ?? []), item] } };
+}
+
+export function updateIssue(c: C, id: string, x: Omit<NewIssue, "opened"> & { opened?: string }): C {
+  const i = findIssue(c, id);
+  const title = clean(x.title);
+  need(title, "Say in a few words what is unresolved.");
+  const issues = [...(c.data.issues ?? [])];
+  issues[i] = { ...issues[i], title: title as string, detail: longText(x.detail), client: x.client || undefined, opened: x.opened && isDate(x.opened) ? x.opened : issues[i].opened };
+  return { ...c, data: { ...c.data, issues } };
+}
+
+export function resolveIssue(c: C, id: string, date: string): C {
+  const i = findIssue(c, id);
+  need(isDate(date), "Choose the date it was resolved.");
+  const issues = [...(c.data.issues ?? [])];
+  issues[i] = { ...issues[i], resolved: date };
+  return { ...c, data: { ...c.data, issues } };
+}
+
+export function reopenIssue(c: C, id: string): C {
+  const i = findIssue(c, id);
+  const issues = [...(c.data.issues ?? [])];
+  issues[i] = { ...issues[i], resolved: undefined };
+  return { ...c, data: { ...c.data, issues } };
+}
+
+export function removeIssue(c: C, id: string): C {
+  findIssue(c, id);
+  return { ...c, data: { ...c.data, issues: (c.data.issues ?? []).filter((x) => x.id !== id) } };
+}

@@ -584,3 +584,27 @@ test("0450 the retainer panel: fee, period, last billed with its invoice, next r
   assert.deepEqual([noInv.lastInvoice, noInv.nextBilling, noInv.progress, noInv.state], [undefined, undefined, undefined, "none"], "nothing made up");
   assert.equal(retainerCycle({ ...c, data: {} } as unknown as C, "2026-12-28"), null);
 });
+
+test("0453 unresolved items: added, edited, resolved, reopened and removed; the client sees only open ones shown to them", async () => {
+  const { addIssue, updateIssue, resolveIssue, reopenIssue, removeIssue } = await import("./edit");
+  const { forClientView } = await import("./client-view");
+  const { clientRow } = await import("./portfolio");
+  const { checkCompany } = await import("./validate");
+  type C = import("./types").CosecCompany;
+  let c = { slug: "acme", name: "Acme Sample Pte. Ltd.", fye: "06-30", data: {} } as unknown as C;
+  c = addIssue(c, { title: "Amended constitution not lodged", detail: "ACRA's copy is still the 2018 version.", opened: "2026-12-28", client: true });
+  c = addIssue(c, { title: "Team-only point", opened: "2026-12-28" });
+  assert.deepEqual(c.data.issues!.map((x) => [x.id, x.client]), [["U-0001", true], ["U-0002", undefined]]);
+  assert.throws(() => addIssue(c, { title: " ", opened: "2026-12-28" }), /unresolved/);
+  c = updateIssue(c, "U-0002", { title: "Team-only point, edited" });
+  assert.equal(c.data.issues![1].title, "Team-only point, edited");
+  assert.equal(clientRow(c, "2026-12-28").issues, 2, "both count on the team's list");
+  assert.deepEqual(forClientView(c).data.issues!.map((x) => x.id), ["U-0001"], "the client sees only what the team chose to show");
+  c = resolveIssue(c, "U-0001", "2027-01-05");
+  assert.deepEqual([forClientView(c).data.issues!.length, clientRow(c, "2027-01-06").issues], [0, 1], "resolved: off the client's view and the count, kept on file");
+  c = reopenIssue(c, "U-0001");
+  assert.equal(c.data.issues![0].resolved, undefined);
+  c = removeIssue(c, "U-0002");
+  assert.deepEqual(c.data.issues!.map((x) => x.id), ["U-0001"]);
+  assert.equal(checkCompany({ ...c, slug: "billing" }).ok, false, "/cosec/billing is the team's page, not a company");
+});
