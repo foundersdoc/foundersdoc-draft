@@ -81,6 +81,7 @@ export default async function CosecClientsPage() {
     outstanding: r.outstanding,
     withClient: r.withClient,
     openRequests: r.openRequests,
+    retainer: r.company.managed === "self" ? undefined : { state: r.retainer.state, next: r.retainer.nextBilling, days: r.retainer.days, fee: r.retainer.fee, invoice: r.retainer.invoice },
   });
   const list: ClientListRow[] = [...rows, ...archived].map(toRow);
   const selfRequests = selfMade.reduce((n, r) => n + r.openRequests, 0);
@@ -107,6 +108,9 @@ export default async function CosecClientsPage() {
           <ExportAll companies={live} today={today} />
           <Link className="cs-btn" href="/cosec/upcoming">
             <Icon name="calendar" /> Coming up
+          </Link>
+          <Link className="cs-btn" href="/cosec/billing">
+            <Icon name="receipt" /> Upcoming billing
           </Link>
           <Link className="cs-btn gold" href="/cosec/new">
             <Icon name="plus" /> Add client

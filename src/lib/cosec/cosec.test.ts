@@ -512,3 +512,32 @@ test("0411 when to bill: the retainer from 30 days before until it is invoiced, 
   const byHand = { ...base, data: { ...base.data, requests: [], invoices: [{ number: "INV-1999", description: "Annual renewal fee", amount: 980, issued: "2026-12-01", due: "2026-12-08" }] } } as typeof base;
   assert.deepEqual(toBill(byHand, "2026-12-17"), []);
 });
+
+test("0447 upcoming billing: where each retainer stands, and the Slack reminders 30 and 7 days before, on the day and weekly while late", async () => {
+  const { retainerView, remindToday, reminderLine, billingReminders } = await import("./billing");
+  const { clientRow } = await import("./portfolio");
+  type C = import("./types").CosecCompany;
+  const mk = (slug: string, data: object, extra: object = {}) => ({ slug, name: `${slug} Sample Pte. Ltd.`, fye: "06-30", data, ...extra }) as unknown as C;
+  const acme = mk("acme", { retainer: { period: "2026–2027", fee: 980, nextBilling: "2027-05-31" }, invoices: [] });
+  assert.equal(retainerView(acme, "2027-01-10").state, "later");
+  assert.deepEqual([retainerView(acme, "2027-05-01").state, retainerView(acme, "2027-05-01").days], ["soon", 30]);
+  assert.equal(retainerView(acme, "2027-06-02").state, "late");
+  assert.equal(retainerView(mk("none", {}), "2027-01-10").state, "none", "no billing date on file: a gap, flagged");
+  const billed = mk("billed", { retainer: { fee: 980, nextBilling: "2027-05-31" }, invoices: [{ number: "INV-3001", description: "Annual cosec retainer (2027)", amount: 980, issued: "2027-05-20", due: "2027-05-27" }] });
+  assert.deepEqual([retainerView(billed, "2027-06-02").state, retainerView(billed, "2027-06-02").invoice], ["billed", "INV-3001"]);
+  assert.equal(clientRow(acme, "2027-05-01").retainer.state, "soon", "the client list carries it");
+
+  /* reminders fall on one day each: nothing is stored */
+  const on = (d: string) => remindToday(retainerView(acme, d));
+  assert.deepEqual(["2027-04-30", "2027-05-01", "2027-05-02", "2027-05-24", "2027-05-31", "2027-06-01", "2027-06-07", "2027-06-14"].map(on), [false, true, false, true, true, false, true, true]);
+  assert.ok(!remindToday(retainerView(billed, "2027-05-31")), "billed: no reminder");
+  assert.equal(reminderLine(acme, retainerView(acme, "2027-05-01")), "💳 Billing reminder: acme Sample Pte. Ltd.'s annual retainer (S$980) is due to be billed on 31 May 2027 (in 30 days). Billing page: https://foundersdoc.com/cosec/acme/billing");
+  assert.match(reminderLine(acme, retainerView(acme, "2027-05-31")), /is due to be billed today \(31 May 2027\)/);
+  assert.match(reminderLine(acme, retainerView(acme, "2027-06-07")), /was due to be billed on 31 May 2027 \(7 days ago\) and no invoice for it is on file yet/);
+
+  /* only clients Founders Doc is secretary for */
+  const self = mk("self", { retainer: { fee: 980, nextBilling: "2027-05-31" } }, { managed: "self" });
+  const gone = mk("gone", { retainer: { fee: 980, nextBilling: "2027-05-31" } }, { status: "Archived" });
+  assert.deepEqual(billingReminders([acme, self, gone, billed], "2027-05-01").map((r) => r.slug), ["acme"]);
+  assert.ok(!/onpoint|sadiq/i.test(reminderLine(acme, retainerView(acme, "2027-05-01"))), "Founders Doc's own fee only");
+});

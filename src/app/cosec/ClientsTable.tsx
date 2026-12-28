@@ -26,7 +26,11 @@ export type ClientListRow = {
   outstanding: number;
   withClient: number;
   openRequests: number;
+  /** 0447: the annual retainer (left out for self sign-ups: Founders Doc does not bill them) */
+  retainer?: { state: "none" | "billed" | "late" | "soon" | "later"; next?: string; days?: number; fee?: number; invoice?: string };
 };
+
+const retainerDue = (r: ClientListRow) => r.retainer?.state === "late" || r.retainer?.state === "soon";
 
 type Filter = "all" | "attention" | "unpaid";
 
@@ -35,7 +39,9 @@ export default function ClientsTable({ rows, today }: { rows: ClientListRow[]; t
   const [q, setQ] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
   const needle = q.trim().toLowerCase();
-  const needs = (r: ClientListRow) => r.overdue + r.soon + r.check + r.officerIssues > 0;
+  /* 0447 (Rachel, 28 Dec 2026: "the dashboard shld also flag all the outstanding issues etc / red flags"): overdue invoices,
+   a retainer to bill and a missing retainer date count too */
+  const needs = (r: ClientListRow) => r.overdue + r.soon + r.check + r.officerIssues + r.overdueInvoices > 0 || retainerDue(r) || r.retainer?.state === "none";
   const shown = rows.filter((r) => (!needle || `${r.name} ${r.uen ?? ""}`.toLowerCase().includes(needle)) && (filter === "all" || (filter === "attention" ? needs(r) : r.openInvoices > 0)));
 
   return (
@@ -68,6 +74,7 @@ export default function ClientsTable({ rows, today }: { rows: ClientListRow[]; t
                 <tr>
                   <th>Client</th>
                   <th>Next deadline</th>
+                  <th>Retainer</th>
                   <th className="cs-rule">Flags</th>
                   <th className="num">Outstanding</th>
                   <th className="act" aria-label="Open" />
@@ -100,12 +107,31 @@ export default function ClientsTable({ rows, today }: { rows: ClientListRow[]; t
                           "—"
                         )}
                       </td>
+                      <td className="nowrap">
+                        {!r.retainer ? (
+                          "—"
+                        ) : r.retainer.next ? (
+                          <>
+                            <b className="cs-date">{day(r.retainer.next)}</b>
+                            <span className={`cs-sub ${r.retainer.state === "late" ? "bad" : r.retainer.state === "soon" ? "warn" : ""}`}>
+                              {r.retainer.state === "billed" ? `Billed${r.retainer.invoice ? ` · ${r.retainer.invoice}` : ""}` : relDays(r.retainer.days ?? 0)}
+                              {r.retainer.fee ? ` · ${money(r.retainer.fee)}` : ""}
+                            </span>
+                          </>
+                        ) : (
+                          <span className="cs-sub">No billing date</span>
+                        )}
+                      </td>
                       <td className="cs-rule">
                         <span className="cs-flags">
                           {r.overdue > 0 && <span className="cs-pill bad">{r.overdue} overdue</span>}
                           {r.soon > 0 && <span className="cs-pill warn">{r.soon} due soon</span>}
                           {r.check > 0 && <span className="cs-pill warn">{r.check} to confirm</span>}
                           {r.officerIssues > 0 && <span className="cs-pill bad">Officers</span>}
+                          {r.overdueInvoices > 0 && <span className="cs-pill bad">{r.overdueInvoices} invoice{r.overdueInvoices === 1 ? "" : "s"} overdue</span>}
+                          {r.retainer?.state === "late" && <span className="cs-pill bad">Retainer late to bill</span>}
+                          {r.retainer?.state === "soon" && <span className="cs-pill warn">Retainer to bill</span>}
+                          {r.retainer?.state === "none" && <span className="cs-pill warn">No retainer date</span>}
                           {r.openRequests > 0 && <span className="cs-pill mute">{r.openRequests} request{r.openRequests === 1 ? "" : "s"}</span>}
                           {r.withClient > 0 && <span className="cs-pill warn">{r.withClient} with client</span>}
                           {!needs(r) && <span className="cs-pill ok">In order</span>}
