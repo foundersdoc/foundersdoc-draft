@@ -1,16 +1,48 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { invoiceStatus } from "@/lib/cosec/deadlines";
 import { toBill } from "@/lib/cosec/billing";
-import { addInvoice, billRequest, billRetainer, markInvoicePaid, markInvoiceUnpaid, removeInvoice, updateInvoice } from "@/lib/cosec/edit";
+import { addDocuments, addInvoice, billRequest, billRetainer, markInvoicePaid, markInvoiceUnpaid, removeInvoice, updateInvoice } from "@/lib/cosec/edit";
+import { invoiceDocument, invoiceDocumentEntry, paidInYear, paidInYearNote } from "@/lib/cosec/proof";
+import { safeFileName } from "@/lib/cosec/emails";
 import type { CosecCompany, CosecInvoice } from "@/lib/cosec/types";
 import { PageHead } from "../../ui/Shell";
 import Icon from "../../ui/Icon";
 import { ActionButton, Empty, Field, FormModal, RowMenu, str, useFile, type MenuItem } from "../../ui/kit";
 import { day, money } from "../../ui/format";
+import { sha256Hex, uploader, type Storage } from "../../ui/upload";
 
 /** Billing (0368): totals, the retainer and each invoice with its actions. */
+
+/** 0449: the team uploads an invoice's PDF from its row; it goes to Documents (Billing) titled "Invoice INV-…". */
+function UploadInvoicePdf({ inv, storage }: { inv: CosecInvoice; storage: Storage }) {
+  const { company: c, today, save } = useFile();
+  const input = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  async function upload(f: File) {
+    setErr(null);
+    if (f.size > 26_214_400) return setErr("Over 25 MB");
+    setBusy(true);
+    const path = `${c.slug}/${crypto.randomUUID()}/1-${safeFileName(f.name)}`;
+    const ok = await uploader(storage)(path, f, f.type || "application/pdf").catch(() => false);
+    if (!ok) setErr("Could not upload");
+    else {
+      const sha = (await sha256Hex(f)) ?? undefined;
+      const msg = await save((x) => addDocuments(x, [invoiceDocumentEntry(inv, path, today, sha)]), `${inv.number} PDF added`);
+      if (msg) setErr(msg);
+    }
+    setBusy(false);
+    if (input.current) input.current.value = "";
+  }
+  return (
+    <label className={`cs-btn sm${busy ? " off" : ""}`} onClick={(e) => e.stopPropagation()} title={`Upload the PDF of ${inv.number}; it goes to Documents (Billing)`}>
+      <Icon name="plus" size={14} /> {busy ? "Saving…" : err ?? "Upload PDF"}
+      <input ref={input} type="file" hidden disabled={busy} accept=".pdf,.png,.jpg,.jpeg" onChange={(e) => e.target.files?.[0] && void upload(e.target.files[0])} />
+    </label>
+  );
+}
 
 const amountOf = (f: FormData) => Number(str(f, "amount").replace(/[^\d.]/g, ""));
 const plusDays = (iso: string, n: number) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
@@ -33,14 +65,15 @@ function InvoiceForm({ inv, title, submit, onClose, change }: { inv?: Partial<Co
   );
 }
 
-export default function Billing() {
-  const { company: c, today, team } = useFile();
+export default function Billing({ storage = null }: { storage?: Storage }) {
+  const { company: c, today, team, edit: canEdit } = useFile();
   const [edit, setEdit] = useState<number | null>(null);
   const invoices = (c.data.invoices ?? []).map((inv, i) => ({ inv, i, st: invoiceStatus(inv, today) })).sort((a, b) => b.inv.issued.localeCompare(a.inv.issued));
   const open = invoices.filter((x) => x.st !== "paid");
   const late = open.filter((x) => x.st === "overdue");
   const year = today.slice(0, 4);
-  const paidYear = invoices.filter((x) => x.inv.paid?.startsWith(year)).reduce((n, x) => n + x.inv.amount, 0);
+  /* 0449: confirmed-paid invoices with no date count in the year they were issued, and the page says so */
+  const paidYear = paidInYear(c.data.invoices ?? [], year);
   const r = c.data.retainer;
   /* 0411: what to invoice next (team only) */
   const bills = team ? toBill(c, today) : [];
@@ -59,8 +92,8 @@ export default function Billing() {
         </div>
         <div className="cs-card">
           <p className="k">Paid in {year}</p>
-          <p className="big">{money(paidYear)}</p>
-          <p className="s">{invoices.filter((x) => x.inv.paid?.startsWith(year)).length} invoice(s)</p>
+          <p className="big">{invoices.length ? money(paidYear.amount + paidYear.undatedAmount) : "—"}</p>
+          <p className="s">{paidInYearNote(paidYear, invoices.length)}</p>
         </div>
         <div className="cs-card">
           <p className="k">Retainer</p>
@@ -159,10 +192,19 @@ export default function Billing() {
                   const editItem: MenuItem = { label: "Edit", icon: "edit", render: (close) => <InvoiceForm inv={inv} title={`Edit ${inv.number}`} submit="Save" onClose={close} change={(n) => (x) => updateInvoice(x, i, n)} /> };
                   const unpaid: MenuItem = { label: "Mark not paid", icon: "undo", render: (close) => <FormModal title={`Mark ${inv.number} not paid?`} submit="Mark not paid" onClose={close} change={() => (x) => markInvoiceUnpaid(x, i)} /> };
                   const cancel: MenuItem = { label: "Cancel invoice", icon: "trash", danger: true, render: (close) => <FormModal title={`Cancel ${inv.number}?`} intro="It comes off the dashboard and a line is added to the history. Issue a credit note in the accounts as usual." submit="Cancel invoice" danger onClose={close} change={() => (x) => removeInvoice(x, i)} /> };
+                  const pdf = invoiceDocument(c, inv);
                   return (
                     <tr key={inv.number} className={`${st === "overdue" ? "overdue" : ""}${team ? " click" : ""}`} onClick={team ? () => setEdit(i) : undefined}>
                       <td className="nowrap">
                         <b>{inv.number}</b>
+                        {pdf ? (
+                          <a className="cs-sub" href={`documents?q=${encodeURIComponent(inv.number)}`} onClick={(e) => e.stopPropagation()}>
+                            Document on file
+                          </a>
+                        ) : (
+                          <span className="cs-sub">Document not uploaded yet</span>
+                        )}
+                        {!pdf && team && canEdit && <UploadInvoicePdf inv={inv} storage={storage} />}
                       </td>
                       <td>{inv.description}</td>
                       <td className="nowrap cs-rule">{day(inv.issued)}</td>
@@ -172,6 +214,7 @@ export default function Billing() {
                       </td>
                       <td>
                         <span className={`cs-pill ${st === "paid" ? "ok" : st === "overdue" ? "bad" : "warn"}`}>{st === "paid" ? (inv.paid ? `Paid ${day(inv.paid)}` : "Paid") : st === "overdue" ? "Overdue" : "Due"}</span>
+                        {st === "paid" && !inv.paid && <span className="cs-sub">Confirmed paid · date not on file</span>}
                       </td>
                       <td className="act">{st === "paid" ? <RowMenu teamOnly items={inv.paid ? [editItem, unpaid, cancel] : [paid, editItem, unpaid, cancel]} /> : <RowMenu teamOnly primary={paid} items={[editItem, cancel]} />}</td>
                     </tr>
