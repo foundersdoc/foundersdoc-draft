@@ -541,3 +541,33 @@ test("0447 upcoming billing: where each retainer stands, and the Slack reminders
   assert.deepEqual(billingReminders([acme, self, gone, billed], "2027-05-01").map((r) => r.slug), ["acme"]);
   assert.ok(!/onpoint|sadiq/i.test(reminderLine(acme, retainerView(acme, "2027-05-01"))), "Founders Doc's own fee only");
 });
+
+test("0449 confirmed but no paper: invoice PDFs found by number, confirmed-paid invoices counted, and no invoices said plainly", async () => {
+  const { invoicePattern, invoiceDocument, paidInYear, paidInYearNote, invoiceDocumentEntry } = await import("./proof");
+  type C = import("./types").CosecCompany;
+  const re = invoicePattern("INV-1117");
+  assert.ok(["Invoice INV-1117", "INV 1117 paid", "x/1-INV_1117.pdf", "inv-1117"].every((t) => re.test(t)));
+  assert.ok(!["INV-11170", "INV-111", "XINV-1117"].some((t) => re.test(t)), "not a longer number, a shorter one, or inside a word");
+  const c = {
+    slug: "acme", name: "Acme Sample Pte. Ltd.", fye: "06-30",
+    data: {
+      documents: [{ title: "Invoice INV-2001", folder: "Billing" }, { title: "INV-2003 copy", folder: "Billing", teamOnly: true }],
+      invoices: [
+        { number: "INV-2001", description: "Retainer", amount: 980, issued: "2026-07-30", due: "2026-07-31", paid: "2026-08-05" },
+        { number: "INV-2002", description: "Change of directors", amount: 300, issued: "2026-08-07", due: "2026-08-08", paidUndated: true },
+        { number: "INV-2003", description: "Filing", amount: 150, issued: "2026-09-24", due: "2026-09-25" },
+        { number: "INV-1999", description: "Old retainer", amount: 880, issued: "2025-07-24", due: "2025-07-28", paidUndated: true },
+      ],
+    },
+  } as unknown as C;
+  assert.equal(invoiceDocument(c, { number: "INV-2001" })?.title, "Invoice INV-2001");
+  assert.equal(invoiceDocument(c, { number: "INV-2003" }), undefined, "a team-only document does not count as on the client's file");
+  const p = paidInYear(c.data.invoices!, "2026");
+  assert.deepEqual(p, { amount: 980, count: 1, undatedAmount: 300, undatedCount: 1 }, "2025's undated one stays in 2025");
+  assert.equal(paidInYearNote(p, 4), "2 invoices · 1 confirmed paid, date not on file");
+  assert.equal(paidInYearNote({ amount: 0, count: 0, undatedAmount: 0, undatedCount: 0 }, 0), "No invoices on file yet", "nothing known: said, not S$0.00");
+  assert.equal(paidInYearNote({ amount: 0, count: 0, undatedAmount: 0, undatedCount: 0 }, 3), "None paid this year on file");
+  const e = invoiceDocumentEntry({ number: "INV-2003", issued: "2026-09-24" }, "acme/u/1-x.pdf", "2026-12-28");
+  assert.deepEqual([e.title, e.folder, e.date], ["Invoice INV-2003", "Billing", "2026-09-24"]);
+  assert.ok(invoicePattern("INV-2003").test(e.title), "the uploaded PDF is found by its invoice");
+});
