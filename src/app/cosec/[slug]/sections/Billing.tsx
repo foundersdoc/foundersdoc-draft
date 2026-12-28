@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import { invoiceStatus } from "@/lib/cosec/deadlines";
-import { toBill } from "@/lib/cosec/billing";
+import { retainerCycle, toBill, type RetainerCycle } from "@/lib/cosec/billing";
 import { addDocuments, addInvoice, billRequest, billRetainer, markInvoicePaid, markInvoiceUnpaid, removeInvoice, updateInvoice } from "@/lib/cosec/edit";
 import { invoiceDocument, invoiceDocumentEntry, paidInYear, paidInYearNote } from "@/lib/cosec/proof";
 import { safeFileName } from "@/lib/cosec/emails";
@@ -10,7 +10,7 @@ import type { CosecCompany, CosecInvoice } from "@/lib/cosec/types";
 import { PageHead } from "../../ui/Shell";
 import Icon from "../../ui/Icon";
 import { ActionButton, Empty, Field, FormModal, RowMenu, str, useFile, type MenuItem } from "../../ui/kit";
-import { day, money } from "../../ui/format";
+import { day, money, relDays } from "../../ui/format";
 import { sha256Hex, uploader, type Storage } from "../../ui/upload";
 
 /** Billing (0368): totals, the retainer and each invoice with its actions. */
@@ -65,6 +65,60 @@ function InvoiceForm({ inv, title, submit, onClose, change }: { inv?: Partial<Co
   );
 }
 
+/**
+ * 0450: the annual retainer as Rachel asked, laid out like the Slack note: the fee, the period, last billed (with its
+ * invoice) and the next renewal billing, on a line that shows how far through the billing year it is, then what it
+ * covers. The team also sees where billing stands; the client sees the same facts without it.
+ */
+const STATE_PILL = { late: ["bad", "Late to bill"], soon: ["warn", "Bill soon"], later: ["mute", "Not due yet"], billed: ["ok", "Billed"], none: ["warn", "No billing date"] } as const;
+function RetainerPanel({ x, team }: { x: RetainerCycle; team: boolean }) {
+  const pill = STATE_PILL[x.state];
+  const when = x.days === undefined || x.state === "billed" ? null : relDays(x.days);
+  const rows: { icon: "coins" | "receipt" | "calendar"; k: string; v: string; note?: string; tone?: string; bar?: boolean }[] = [
+    { icon: "coins", k: "Fee", v: x.fee !== undefined ? `${money(x.fee)} a year` : "To confirm", note: x.covers.length ? x.covers.join(", ") : undefined },
+    { icon: "receipt", k: "Last billed", v: x.lastBilled ? day(x.lastBilled) : "Not on file", note: x.lastInvoice ? `Invoice ${x.lastInvoice}` : undefined },
+    {
+      icon: "calendar",
+      k: x.nextBilling ? "Next renewal billing" : "Renews",
+      v: x.nextBilling ? day(x.nextBilling) : x.renews ? day(x.renews) : "To confirm",
+      note: when ?? undefined,
+      tone: x.state === "late" ? "bad" : x.state === "soon" ? "warn" : "",
+      bar: x.progress !== undefined,
+    },
+  ];
+  return (
+    <section className="cs-box cs-ret">
+      <div className="cs-box-h">
+        <h3>
+          <Icon name="calendar" size={16} /> Annual retainer{x.period ? <span className="cs-pill mute cs-ret-p">{x.period}</span> : null}
+        </h3>
+        {team && <span className={`cs-pill ${pill[0]}`}>{pill[1]}</span>}
+      </div>
+      <ol className="cs-ret-rows">
+        {rows.map((r, n) => (
+          <li key={r.k}>
+            <span className="cs-ret-n">{n + 1}</span>
+            <span className="cs-ret-ic">
+              <Icon name={r.icon} size={16} />
+            </span>
+            <span className="cs-ret-k">{r.k}</span>
+            <span className="cs-ret-v">
+              <b>{r.v}</b>
+              {r.note && <span className={`cs-ret-note ${r.tone ?? ""}`}>{r.note}</span>}
+              {r.bar && (
+                <span className={`cs-track ${x.state}`} role="img" aria-label={`${Math.round((x.progress ?? 0) * 100)}% of the billing year has passed`}>
+                  <i style={{ width: `${Math.round((x.progress ?? 0) * 100)}%` }} />
+                </span>
+              )}
+            </span>
+          </li>
+        ))}
+      </ol>
+      <p className="cs-note cs-ret-foot">Disbursements and ad hoc matters are charged separately.</p>
+    </section>
+  );
+}
+
 export default function Billing({ storage = null }: { storage?: Storage }) {
   const { company: c, today, team, edit: canEdit } = useFile();
   const [edit, setEdit] = useState<number | null>(null);
@@ -75,6 +129,7 @@ export default function Billing({ storage = null }: { storage?: Storage }) {
   /* 0449: confirmed-paid invoices with no date count in the year they were issued, and the page says so */
   const paidYear = paidInYear(c.data.invoices ?? [], year);
   const r = c.data.retainer;
+  const cycle = retainerCycle(c, today);
   /* 0411: what to invoice next (team only) */
   const bills = team ? toBill(c, today) : [];
 
@@ -95,15 +150,14 @@ export default function Billing({ storage = null }: { storage?: Storage }) {
           <p className="big">{invoices.length ? money(paidYear.amount + paidYear.undatedAmount) : "—"}</p>
           <p className="s">{paidInYearNote(paidYear, invoices.length)}</p>
         </div>
-        <div className="cs-card">
-          <p className="k">Retainer</p>
-          <p className="big">{r?.period ?? "—"}</p>
-          <p className="s">
-            {r?.renews ? `Renews ${day(r.renews)}` : team ? "Set it in Settings" : "To confirm"}
-            {team && r?.nextBilling ? ` · bill ${r.fee !== undefined ? money(r.fee) + " " : ""}on ${day(r.nextBilling)}` : ""}
-          </p>
+        <div className={`cs-card${team && cycle?.state === "late" ? " alert" : ""}`}>
+          <p className="k">Next renewal billing</p>
+          <p className="big">{r?.nextBilling ? day(r.nextBilling) : "—"}</p>
+          <p className="s">{r?.nextBilling ? `${relDays(cycle?.days ?? 0)}${r.fee !== undefined ? ` · ${money(r.fee)}` : ""}` : team ? "Set it in Settings" : "To confirm"}</p>
         </div>
       </section>
+
+      {cycle && <RetainerPanel x={cycle} team={team} />}
 
       {team && (
         <section className="cs-box flush">
@@ -228,21 +282,6 @@ export default function Billing({ storage = null }: { storage?: Storage }) {
         )}
       </section>
 
-      {r?.covers?.length ? (
-        <section className="cs-box">
-          <div className="cs-box-h">
-            <h3>Retainer {r.period} covers</h3>
-          </div>
-          <ul className="cs-covers">
-            {r.covers.map((x) => (
-              <li key={x}>
-                <Icon name="check" size={14} /> {x}
-              </li>
-            ))}
-          </ul>
-          <p className="cs-note">Disbursements and ad hoc matters are charged separately.</p>
-        </section>
-      ) : null}
 
       {edit !== null && c.data.invoices?.[edit] && <InvoiceForm inv={c.data.invoices[edit]} title={`Edit ${c.data.invoices[edit].number}`} submit="Save" onClose={() => setEdit(null)} change={(n) => (x) => updateInvoice(x, edit, n)} />}
     </>

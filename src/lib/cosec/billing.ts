@@ -111,3 +111,36 @@ export function billingReminders(companies: CosecCompany[], today: string): { sl
     .filter(({ view }) => remindToday(view))
     .map(({ c, view }) => ({ slug: c.slug, line: reminderLine(c, view), view }));
 }
+
+/**
+ * 0450 (Rachel, 28 Dec 2026, on the Billing page's retainer card: "Can reflect in the way you put above. This way a bit
+ * hard to understand"): the retainer laid out as it was put in Slack (fee, period, last billed with its invoice, next
+ * renewal billing), with how far through the billing year it is. Only what is on file; nothing made up. Pure.
+ */
+export type RetainerCycle = {
+  fee?: number;
+  period?: string;
+  covers: string[];
+  lastBilled?: string;
+  /** the invoice of the last billing, when that invoice is on the dashboard */
+  lastInvoice?: string;
+  nextBilling?: string;
+  renews?: string;
+  days?: number;
+  /** 0 to 1: how far from the last billing to the next one (only with both dates) */
+  progress?: number;
+  state: RetainerState;
+};
+
+export function retainerCycle(c: CosecCompany, today: string): RetainerCycle | null {
+  const r = c.data.retainer;
+  if (!r) return null;
+  const v = retainerView(c, today);
+  const lastInvoice = r.lastBilled ? (c.data.invoices ?? []).find((i) => i.issued === r.lastBilled && /retainer|renew/i.test(i.description))?.number : undefined;
+  let progress: number | undefined;
+  if (r.lastBilled && r.nextBilling && r.nextBilling > r.lastBilled) {
+    const span = Date.parse(`${r.nextBilling}T00:00:00Z`) - Date.parse(`${r.lastBilled}T00:00:00Z`);
+    progress = Math.min(1, Math.max(0, (Date.parse(`${today}T00:00:00Z`) - Date.parse(`${r.lastBilled}T00:00:00Z`)) / span));
+  }
+  return { fee: r.fee ?? undefined, period: r.period || undefined, covers: r.covers ?? [], lastBilled: r.lastBilled, lastInvoice, nextBilling: r.nextBilling, renews: r.renews, days: v.days, progress, state: v.state };
+}
