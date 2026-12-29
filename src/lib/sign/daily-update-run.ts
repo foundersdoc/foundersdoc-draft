@@ -33,6 +33,8 @@ export async function runDailyUpdates(store: SignStore, envelopeIds: string[], n
     const signers = await store.signers(id);
     const order = await orderOf(store, id, signers.length);
     const rows = rowsOf(signers, order, events);
+    /* everyone who signs or approves has done so (only our own fill-in, e.g. the date, is left): stop */
+    if (rows.every((r) => r.done || r.role.startsWith("Fills in"))) continue;
     const names = new Map(signers.map((s) => [s.email.toLowerCase(), s.name]));
     const sent: string[] = [];
     for (const to of u.to) {
