@@ -29,6 +29,8 @@ const SITE_PAGES = [
   "term-sheet-checklist",
   "term-sheet-mistakes",
   "how-to-draft-an-nda-online",
+  /* 0456: personal data breach guide (PDPA) */
+  "personal-data-breach-singapore",
   /* 0342: a basic Privacy Policy (was a "Coming soon" stand-in) */
   "privacy-policy",
   /* 0388: the FD Menu (services and prices), rebuilt as a page of this site in place of the Canva one */
@@ -44,6 +46,8 @@ const RESOURCE_ARTICLES = [
   "term-sheet-checklist",
   "term-sheet-mistakes",
   "how-to-draft-an-nda-online",
+  /* 0456: personal data breach guide (PDPA) */
+  "personal-data-breach-singapore",
 ];
 
 /**

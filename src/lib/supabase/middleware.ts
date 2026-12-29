@@ -142,6 +142,7 @@ const SITE_PAGES = [
   "/term-sheet-checklist",
   "/term-sheet-mistakes",
   "/how-to-draft-an-nda-online",
+  "/personal-data-breach-singapore",
 ];
 
 /**
