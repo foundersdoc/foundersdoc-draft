@@ -81,6 +81,24 @@ test("turning it on and sending it changes nothing about the request; only Alex 
     assert.ok(await viewForToken(s, alexToken, null), "Alex's original link still works");
     assert.ok(await viewForToken(s, benToken, null), "Ben's original link still works");
 
+    /* 0461: a preview to someone else, built exactly as Alex's, with no real link; then Alex's setting is back */
+    const day2 = at1730 + 86_400_000;
+    const alexSetting = (await s.events(id)).filter((e) => e.event === "daily_update").pop()!.detail;
+    /* an older preview that never went (e.g. set for another time) must not come back after this one */
+    await s.addEvent({ envelope_id: id, signer_id: null, event: "daily_update", ip: null, user_agent: null, detail: JSON.stringify({ to: ["preview@example.com"], time: "18:00", previewAs: "alex@example.com" }) });
+    await s.addEvent({ envelope_id: id, signer_id: null, event: "daily_update", ip: null, user_agent: null, detail: JSON.stringify({ to: ["preview@example.com"], time: "17:30", title: "Ben Lim's Employment Agreement", previewAs: "alex@example.com" }) });
+    const n2 = sent.length;
+    assert.deepEqual(await runDailyUpdates(s, [id], day2), ["PREVIEW Employment Agreement → preview@example.com"]);
+    const pv = sent.slice(n2);
+    assert.equal(pv.length, 1, "only the preview address");
+    assert.equal(pv[0]!.to, "preview@example.com");
+    assert.equal(pv[0]!.subject, "[Preview] Signing update: Ben Lim's Employment Agreement, 30 December 2026");
+    assert.match(String(pv[0]!.html), /Hi Alex,/);
+    assert.match(String(pv[0]!.html), /Review and sign/);
+    assert.doesNotMatch(String(pv[0]!.html), new RegExp(alexToken), "never Alex's real link");
+    assert.equal((await s.events(id)).filter((e) => e.event === "daily_update").pop()!.detail, alexSetting, "Alex's setting is back");
+    assert.equal(JSON.stringify(await s.signers(id)), before, "still unchanged after the preview");
+
     /* once everyone has signed, it stops */
     await submitSignature(s, { token: alexToken, kind: "type", png: null, typed: "Alex Tan", origin: "http://localhost:3000", who });
     await submitSignature(s, { token: benToken, kind: "type", png: null, typed: "Ben Lim", origin: "http://localhost:3000", who });
