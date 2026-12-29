@@ -66,6 +66,8 @@ const PUBLIC_PATHS = [
   "/api/fd-sign/daily-updates",
   // 0465: the daily cosec billing reminders (0447), team Slack lines only, Vercel Cron with CRON_SECRET (app/api/cosec/billing-reminders).
   "/api/cosec/billing-reminders",
+  // 0464: the daily security check (team Slack alerts), Vercel Cron with CRON_SECRET (app/api/security/daily).
+  "/api/security/daily",
   // Automated SEO research sends its findings here with a private key; the
   // database checks the key and every field (104, app/api/seo/ingest).
   "/api/seo/ingest",
