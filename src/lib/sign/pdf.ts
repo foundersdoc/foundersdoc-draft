@@ -265,7 +265,7 @@ export async function buildSignedPdf(input: {
   const byId = new Map(signers.map((s) => [s.id, s]));
   for (const e of events) {
     /* 0321: where Slack updates go is a setting, not a signing step */
-    if (e.event === "slack_updates") continue;
+    if (e.event === "slack_updates" || e.event === "daily_update" || e.event === "daily_update_sent") continue;
     if (y < 70) {
       footer(page, "Audit trail");
       page = doc.addPage([W, H]);

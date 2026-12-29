@@ -17,6 +17,8 @@ interface Detail {
   folders: Array<{ id: string; name: string; colour: string }>;
   /** 0321: the Slack channel this request posts its progress to */
   slackChannel: string | null;
+  /** 0459: the daily signing update email (to people on this request, at a set time each day) */
+  dailyUpdate: { to: string[]; time: string; title?: string; buttons: string[] } | null;
 }
 
 export default function DetailPage({ id }: { id: string }) {
@@ -30,6 +32,8 @@ export default function DetailPage({ id }: { id: string }) {
   const [preview, setPreview] = useState("");
   const [now] = useState(() => Date.now());
   const [slackCh, setSlackCh] = useState<string | null>(null);
+  /* 0459: the daily update form (null = closed) */
+  const [daily, setDaily] = useState<{ to: string[]; time: string; title: string; links: Record<string, string>; drop: string[] } | null>(null);
   /* 0403: no envelopes left when sending this draft: ask them to buy (Stripe brings them back here) */
   const [payFor, setPayFor] = useState(false);
   const paidRun = useRef(false);
@@ -71,6 +75,20 @@ export default function DetailPage({ id }: { id: string }) {
     if (!r.ok) return setErr(j.error || "Could not save that.");
     setSlackCh(null);
     setToast(j.channel ? "Slack updates on: opens, codes and signatures will be posted there." : "Slack updates off.");
+    void load();
+  }
+
+  /* 0459: a daily signing update email at a set time (Singapore), until everyone has signed */
+  async function saveDaily(off: boolean) {
+    setBusy("daily");
+    setErr("");
+    const body = off ? { action: "daily", off: true } : { action: "daily", to: daily?.to ?? [], time: daily?.time ?? "", title: daily?.title ?? "", links: daily?.links ?? {}, dropLinks: daily?.drop ?? [] };
+    const r = await fetch(`/api/fd-sign/${id}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    const j = await r.json().catch(() => ({}));
+    setBusy("");
+    if (!r.ok) return setErr(j.error || "Could not save that.");
+    setDaily(null);
+    setToast(j.dailyUpdate ? `Daily update on: ${j.dailyUpdate.time} (Singapore time) each day until everyone has signed.` : "Daily update off.");
     void load();
   }
 
@@ -351,6 +369,68 @@ export default function DetailPage({ id }: { id: string }) {
                             Cancel
                           </button>
                           <small style={{ display: "block", width: "100%" }}>A line each time someone opens it, confirms their code, signs or approves. For a private channel, add the Zapier app to it first (/invite @Zapier).</small>
+                        </span>
+                      )}
+                    </div>
+                  )}
+                  {/* 0459 (Rachel, 29 Dec): "Pls send everyday 5.30pm until it is signed" */}
+                  {(doc.status === "waiting" || doc.status === "waiting_me") && (
+                    <div className="fds-sha" style={{ wordBreak: "normal" }}>
+                      <b>Daily update email:</b>{" "}
+                      {daily === null ? (
+                        <>
+                          {d.dailyUpdate ? <>on, {d.dailyUpdate.time} (Singapore time) to {d.dailyUpdate.to.join(", ")}{d.dailyUpdate.buttons.length ? <> (with a signing button for {d.dailyUpdate.buttons.join(", ")})</> : null}</> : "off"}{" "}
+                          <button type="button" className="fds-btn sm ghost" style={{ marginLeft: 6 }} disabled={!!busy} onClick={() => setDaily({ to: d.dailyUpdate?.to ?? [], time: d.dailyUpdate?.time ?? "17:30", title: d.dailyUpdate?.title ?? "", links: {}, drop: [] })}>
+                            {d.dailyUpdate ? "Change" : "Turn on"}
+                          </button>
+                          {d.dailyUpdate && (
+                            <button type="button" className="fds-btn sm ghost danger" disabled={!!busy} onClick={() => void saveDaily(true)}>
+                              Turn off
+                            </button>
+                          )}
+                        </>
+                      ) : (
+                        <span style={{ display: "flex", gap: 8, flexDirection: "column", marginTop: 8 }}>
+                          <span style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
+                            {[...new Map([...doc.signers.map((s) => [s.email.toLowerCase(), s.name] as const), ...d.copies.map((c) => [c.email.toLowerCase(), c.email] as const)]).entries()].map(([email, name]) => (
+                              <label key={email} style={{ display: "inline-flex", gap: 6, alignItems: "center" }}>
+                                <input type="checkbox" checked={daily.to.includes(email)} onChange={(e) => setDaily({ ...daily, to: e.target.checked ? [...daily.to, email] : daily.to.filter((x) => x !== email) })} />
+                                {name}
+                              </label>
+                            ))}
+                          </span>
+                          {/* 0459b: an optional "Review and sign" button: the person's own link, from their FD Sign email */}
+                          {daily.to.filter((e) => doc.signers.some((s) => s.email.toLowerCase() === e && s.status !== "signed")).map((email) => {
+                            const has = !!d.dailyUpdate?.buttons.includes(email) && !daily.drop.includes(email);
+                            return (
+                              <span key={email} style={{ display: "inline-flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+                                <small style={{ minWidth: 170 }}>Signing button for {email}:</small>
+                                {has && !daily.links[email] ? (
+                                  <>
+                                    <small>on</small>
+                                    <button type="button" className="fds-btn sm ghost danger" disabled={!!busy} onClick={() => setDaily({ ...daily, drop: [...daily.drop, email] })}>Remove</button>
+                                  </>
+                                ) : (
+                                  <input className="fds-inp" style={{ width: 300, padding: "6px 9px" }} aria-label={`Signing link for ${email}`} placeholder="Optional: paste their link from their FD Sign email" value={daily.links[email] ?? ""} onChange={(e) => setDaily({ ...daily, links: { ...daily.links, [email]: e.target.value } })} autoComplete="off" spellCheck={false} />
+                                )}
+                              </span>
+                            );
+                          })}
+                          <span style={{ display: "inline-flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+                            <select className="fds-inp" style={{ width: 120, padding: "6px 9px" }} aria-label="Time (Singapore)" value={daily.time} onChange={(e) => setDaily({ ...daily, time: e.target.value })}>
+                              {Array.from({ length: 48 }, (_, i) => `${String(Math.floor(i / 2)).padStart(2, "0")}:${i % 2 ? "30" : "00"}`).map((t) => (
+                                <option key={t} value={t}>{t}</option>
+                              ))}
+                            </select>
+                            <input className="fds-inp" style={{ width: 280, padding: "6px 9px" }} aria-label="Name of the document in the email" placeholder="Name in the email (optional), e.g. Edric Poon's Employment Agreement" value={daily.title} onChange={(e) => setDaily({ ...daily, title: e.target.value })} maxLength={120} />
+                            <button type="button" className="fds-btn sm gold" disabled={!!busy || !daily.to.length} onClick={() => void saveDaily(false)}>
+                              {busy === "daily" ? "Saving…" : "Save"}
+                            </button>
+                            <button type="button" className="fds-btn sm ghost" disabled={!!busy} onClick={() => setDaily(null)}>
+                              Cancel
+                            </button>
+                          </span>
+                          <small>An email each day at this time (Singapore) showing who has approved, opened and signed, until everyone has signed. A signing button is added only for a person whose own link you paste here (copy it from their FD Sign email in Sent Items); it is checked, kept encrypted and only ever goes to that person. No codes are included.</small>
                         </span>
                       )}
                     </div>
