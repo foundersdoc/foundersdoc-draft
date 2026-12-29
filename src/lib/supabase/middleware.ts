@@ -181,6 +181,13 @@ const OPEN_DOOR = "/draft";
  */
 const OPEN_DOORS = ["/fd-sign"];
 
+/** 0463: pages where a 2FA user must have entered their code (not public pages, the API, sign-in or the code page) */
+export function needsCodeCheck(pathname: string): boolean {
+  const path = pathname.replace(/\/$/, "") || "/";
+  if (path.startsWith("/api/") || path.startsWith("/account/2fa") || path.startsWith("/auth/")) return false;
+  return !isPublic(path);
+}
+
 export function isPublic(pathname: string): boolean {
   const path = pathname.length > 1 && pathname.endsWith("/") ? pathname.slice(0, -1) : pathname;
   if (path === OPEN_DOOR || OPEN_DOORS.includes(path)) return true;
@@ -256,6 +263,20 @@ async function checkSession(request: NextRequest): Promise<NextResponse> {
     url.pathname = "/login";
     url.searchParams.set("next", request.nextUrl.pathname);
     return NextResponse.redirect(url);
+  }
+
+  /* 0463: someone who has turned on two-step verification (administrators only) enters their code before using
+     any signed-in page. Public pages, signing links and the API are left alone; the database itself treats them
+     as an administrator only once the code is in (supabase 2fa_admin SQL). Nobody without 2FA is affected. */
+  if (user && (user.factors ?? []).some((f) => f.status === "verified") && needsCodeCheck(request.nextUrl.pathname)) {
+    const aal = await supabase.auth.mfa.getAuthenticatorAssuranceLevel().catch(() => null);
+    if (aal?.data && aal.data.nextLevel === "aal2" && aal.data.currentLevel !== "aal2") {
+      const url = request.nextUrl.clone();
+      url.pathname = "/account/2fa";
+      url.search = "";
+      url.searchParams.set("next", request.nextUrl.pathname);
+      return NextResponse.redirect(url);
+    }
   }
 
   return response;
