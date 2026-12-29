@@ -13,7 +13,7 @@ import { BuyEnvelopes, Ic, SignCredits, signLeft, useList, type SignAllowanceVie
 import PageEditor, { type EditSummary } from "./PageEditor";
 import ExitAsk, { type ExitAnswer } from "./ExitAsk";
 import Supplements, { saveFile } from "./Supplements";
-import { stepsFrom } from "@/lib/sign/order";
+import { SAME_STEP_EMAIL, sameStepEmail, stepsFrom } from "@/lib/sign/order";
 
 /* New signing request, in 4 steps: Document → People → Fields → Review and send.
    Signers sign in the order listed; each gets an email when it's their turn and
@@ -318,7 +318,8 @@ export default function Wizard({
     else if (filled.length > 10) p[2] = "Up to 10 people can sign one document.";
     else if (filled.some((x) => !x.name.trim())) p[2] = "Every person needs a name.";
     else if (filled.some((x) => !EMAIL.test(x.email.trim()))) p[2] = "Check the email addresses.";
-    else if (new Set(filled.map((x) => x.email.trim().toLowerCase())).size !== filled.length) p[2] = "Each person needs their own email address.";
+    /* 0454: one email may do two different tasks in different steps (e.g. approve first, date at the end) */
+    else if (sameStepEmail(filled.map((x) => x.email), stepsFrom(filled.map((x) => x.together)))) p[2] = SAME_STEP_EMAIL;
     else if (ccList.length > 5 || ccList.some((e) => !EMAIL.test(e))) p[2] = "Copies: up to 5 valid email addresses.";
     else if (ctlList.length > 3 || ctlList.some((e) => !EMAIL.test(e))) p[2] = "Status updates: up to 3 valid email addresses.";
     else if (slackCh.trim() && !/^[CG][A-Z0-9]{8,12}$/i.test(slackCh.trim())) p[2] = "Slack updates: paste the channel ID (it starts with C, e.g. C0123ABCD45).";
