@@ -2,7 +2,7 @@ import { emptyStore } from "./test-guard";
 import { beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { PDFDocument } from "pdf-lib";
-import { cleanApprovals, cleanSteps, orderLine, orderText, parseOrder, stepsFrom } from "./order";
+import { cleanApprovals, cleanSteps, orderLine, orderText, parseOrder, sameStepEmail, stepsFrom } from "./order";
 import { signStore, type SignStore } from "./store";
 import { createSend, discardDraft, remindDaily, sendDraft, submitSignature, viewForToken } from "./service";
 import { allowance } from "./allowance";
@@ -303,4 +303,64 @@ test("0309: one approval is enough: the first approval lets the director sign, a
     globalThis.fetch = closed;
     delete process.env.SIGN_HOOK_URL;
   }
+});
+
+/* 0454: one email may do two different tasks in different steps (e.g. approve first, date at the end) */
+test("the same email twice is fine in different steps, refused in the same step", () => {
+  assert.equal(sameStepEmail(["admin@example.com", "a@example.com", "b@example.com", "Admin@example.com"], [1, 2, 2, 3]), null);
+  assert.equal(sameStepEmail(["a@example.com", "b@example.com", "A@example.com"], [1, 2, 2]), null);
+  assert.equal(sameStepEmail(["a@example.com", "b@example.com", "a@example.com"], [1, 1, 1]), "a@example.com");
+  assert.equal(sameStepEmail(["a@example.com", "a@example.com"], [1, 2]), null);
+});
+
+/* 0454: the BraveSEA shape: one address approves first, two people sign at the same time, the same address dates it last */
+test("0454: the same email approves first and fills in the date at the end; each turn has its own link", async () => {
+  const s = signStore() as SignStore;
+  const sent: Array<{ to: string; kind: string; link?: string }> = [];
+  process.env.SIGN_HOOK_URL = "https://hooks.zapier.com/hooks/catch/0/test/";
+  globalThis.fetch = (async (_u: RequestInfo | URL, init?: RequestInit) => {
+    sent.push(JSON.parse(String(init?.body ?? "{}")) as { to: string; kind: string; link?: string });
+    return new Response("{}", { status: 200 });
+  }) as typeof fetch;
+  const signers = [
+    { name: "Example Office", email: "office@example.com", role: "Approver" },
+    { name: "Alex Tan", email: "alex@example.com", role: "Director" },
+    { name: "Sam Wong", email: "sam@example.com", role: "Employee" },
+    { name: "Example Office", email: "office@example.com", role: "Dates it" },
+  ];
+  const fields = [
+    { position: 2, kind: "signature" as const, page: 1, x: 0.1, y: 0.5, w: 0.3, h: 0.05 },
+    { position: 3, kind: "signature" as const, page: 1, x: 0.5, y: 0.5, w: 0.3, h: 0.05 },
+    { position: 4, kind: "date" as const, page: 1, x: 0.3, y: 0.1, w: 0.2, h: 0.03 },
+  ];
+  const who = { ip: null, ua: null };
+  const owner = { id: "66666666-6666-4666-8666-666666666666", email: "owner@example.com", name: "Example Consulting", folderId: null };
+  const { envelopeIds, links } = await createSend(s, {
+    docs: [{ title: "Employment Agreement", fileName: "e.pdf", bytes: await pdf(), esopHolderId: null, esopTranche: null, signers, fields, order: { steps: [1, 2, 2, 3], fill: [4], approve: [[1, 2]] } }],
+    batch: false,
+    message: null,
+    createdBy: "test",
+    origin: "http://localhost:3000",
+    who,
+    owner,
+  });
+  const id = envelopeIds[0]!;
+  assert.deepEqual(links.map((l) => l.role), ["Approver"], "only the approval goes out first");
+  await submitSignature(s, { token: links[0]!.link.split("/sign/")[1]!, kind: "none", png: null, typed: null, origin: "http://localhost:3000", who });
+  const link = (to: string) => sent.filter((x) => x.to === to && x.link?.includes("/sign/")).pop()?.link?.split("/sign/")[1];
+  const alex = link("alex@example.com");
+  const sam = link("sam@example.com");
+  assert.ok(alex && sam, "both sign at the same time once approved");
+  assert.equal(sent.filter((x) => x.to === "office@example.com" && x.link?.includes("/sign/")).length, 1, "the dating turn waits");
+  await submitSignature(s, { token: alex!, kind: "type", png: null, typed: "Alex Tan", origin: "http://localhost:3000", who });
+  await submitSignature(s, { token: sam!, kind: "type", png: null, typed: "Sam Wong", origin: "http://localhost:3000", who });
+  const dating = sent.filter((x) => x.to === "office@example.com" && x.link?.includes("/sign/"));
+  assert.equal(dating.length, 2, "then the same address gets a new link to date it");
+  const dateTok = dating[1]!.link!.split("/sign/")[1]!;
+  assert.notEqual(dateTok, links[0]!.link.split("/sign/")[1], "its own link, not the approval one");
+  const view = (await viewForToken(s, dateTok, null))!;
+  assert.equal(view.fillOnly, true, "the second turn is the dating one, not the approval again");
+  const fid = view.documents[0]!.fields[0]!.id!;
+  await submitSignature(s, { token: dateTok, kind: "none", png: null, typed: null, values: { [fid]: "30 Dec 2026" }, origin: "http://localhost:3000", who });
+  assert.equal((await s.envelope(id))?.status, "completed");
 });

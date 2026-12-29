@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { cleanChannel } from "@/lib/sign/watch";
 import { createSend, discardDraft } from "@/lib/sign/service";
-import { cleanApprovals, cleanSteps } from "@/lib/sign/order";
+import { SAME_STEP_EMAIL, cleanApprovals, cleanSteps, sameStepEmail } from "@/lib/sign/order";
 import { parseFields } from "@/lib/sign/fields";
 import { who } from "@/lib/sign/http";
 import { isHookConfigured } from "@/lib/sign/notify";
@@ -74,7 +74,6 @@ export async function POST(req: NextRequest) {
     .filter((s) => s.name || s.email);
   if (!signers.length || signers.length > 10) return NextResponse.json({ error: "Add 1 to 10 people to sign." }, { status: 400 });
   if (signers.some((s) => !s.name || !EMAIL.test(s.email) || s.email.length > 200)) return NextResponse.json({ error: "Every person needs a name and a valid email." }, { status: 400 });
-  if (new Set(signers.map((s) => s.email)).size !== signers.length) return NextResponse.json({ error: "Each person needs their own email address." }, { status: 400 });
 
   /* 0236: WhatsApp / SMS codes are a premium-plan feature (Sign Standard and up); the Beta keeps them all */
   const offered = !allow.live || allow.premium ? phoneChannels() : [];
@@ -109,6 +108,8 @@ export async function POST(req: NextRequest) {
   /* 0304: signing at the same time (steps) and people who only fill in (no signature) */
   const steps = meta.steps === undefined ? signers.map((_, i) => i + 1) : cleanSteps(meta.steps, signers.length);
   if (!steps) return NextResponse.json({ error: "The signing order isn't valid. Please check the People step." }, { status: 400 });
+  /* 0454: one email may be used twice only in different steps (e.g. approves first, then fills in the date) */
+  if (sameStepEmail(signers.map((s) => s.email), steps)) return NextResponse.json({ error: SAME_STEP_EMAIL }, { status: 400 });
   const fill = [...new Set((Array.isArray(meta.fillOnly) ? meta.fillOnly : []).map(Number))].filter((p) => Number.isInteger(p) && p >= 1 && p <= signers.length);
   /* 0308: [approver, signer] positions: approves first, then that signer gets their link */
   const approve = cleanApprovals(meta.approve, steps, fill);

@@ -29,6 +29,24 @@ export const alsoSigns = (o: Order, position: number) => approves(o, position) &
 /** 0319: an approver who only approves (no boxes, no signature) */
 export const approvesOnly = (o: Order, position: number) => approves(o, position) && !alsoSigns(o, position);
 
+/**
+ * 0454 (Lam, 29 Dec 2026): the same email may be used for more than one person when each has a different task in a
+ * different step, e.g. Founders Doc approves first and then fills in the date at the end. Two people with the same
+ * email in the SAME step would share one turn, so that stays refused. Returns the repeated email, or null. Pure.
+ */
+export function sameStepEmail(emails: string[], steps: number[]): string | null {
+  const seen = new Set<string>();
+  for (let i = 0; i < emails.length; i++) {
+    const k = `${steps[i] ?? i + 1}|${emails[i]!.trim().toLowerCase()}`;
+    if (seen.has(k)) return emails[i]!.trim().toLowerCase();
+    seen.add(k);
+  }
+  return null;
+}
+
+/** 0454: the message when the same email is twice in one step */
+export const SAME_STEP_EMAIL = "The same email can be used for two people only when they are in different steps (e.g. approves first, then fills in the date at the end). Untick \u201cat the same time\u201d or use another email.";
+
 /** steps from "same time as the person above" ticks: [false, true, true, true, false] → [1, 1, 1, 1, 2] */
 export function stepsFrom(withAbove: boolean[]): number[] {
   const out: number[] = [];
