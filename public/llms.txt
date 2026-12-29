@@ -55,6 +55,7 @@
 
 ## Guides
 
+- [Personal data breach in Singapore: what startups must do](https://foundersdoc.com/resources/personal-data-breach-singapore)
 - [How to draft an NDA online](https://foundersdoc.com/resources/how-to-draft-an-nda-online)
 - [NDA vs confidentiality agreement](https://foundersdoc.com/resources/nda-vs-confidentiality-agreement)
 - [Before you sign an NDA](https://foundersdoc.com/resources/before-you-sign-an-nda)
