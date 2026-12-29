@@ -29,7 +29,7 @@
     "docxtemplater": "3.71.1",
     "jszip": "^3.10.1",
     "mammoth": "^1.12.2",
-    "next": "16.3.4",
+    "next": "16.5.3",
     "pdf-lib": "^1.17.1",
     "pdfjs-dist": "4.10.38",
     "pizzip": "3.3.0",
@@ -46,7 +46,7 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9",
-    "eslint-config-next": "16.3.4",
+    "eslint-config-next": "16.5.3",
     "tailwindcss": "^4",
     "typescript": "^5"
   }
