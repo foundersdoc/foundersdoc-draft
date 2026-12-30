@@ -19,6 +19,11 @@ export interface DailyUpdate {
    *  sign" button, pasted by the sender from that person's FD Sign email. Checked against the link's fingerprint
    *  before it is kept, and kept only encrypted (AES-256-GCM, SIGN_LINK_KEY); never sent to the browser. */
   links?: Record<string, string>;
+  /** 0461 (Lam: a preview "100% the exact format send to jeremy"): set only by the team in SQL, never from the page.
+   *  The email to `to` is built exactly as for this person (their name, a "Review and sign" button), with
+   *  "[Preview]" in the subject; the button goes to the FD Sign home page, never to anyone's signing link.
+   *  Sent once: the setting that was in force before goes back straight after. */
+  previewAs?: string;
 }
 
 /** The token in a pasted signing link (https://foundersdoc.com/sign/<token>), or null. */

@@ -62,6 +62,10 @@ const PUBLIC_PATHS = [
   "/api/fd-sign/stalled",
   // 0236: the daily FD Sign status emails (premium senders), Vercel Cron with CRON_SECRET (app/api/fd-sign/status-emails).
   "/api/fd-sign/status-emails",
+  // 0465: the daily signing update emails (0459), Vercel Cron every 30 minutes with CRON_SECRET (app/api/fd-sign/daily-updates).
+  "/api/fd-sign/daily-updates",
+  // 0465: the daily cosec billing reminders (0447), team Slack lines only, Vercel Cron with CRON_SECRET (app/api/cosec/billing-reminders).
+  "/api/cosec/billing-reminders",
   // Automated SEO research sends its findings here with a private key; the
   // database checks the key and every field (104, app/api/seo/ingest).
   "/api/seo/ingest",

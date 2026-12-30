@@ -33,13 +33,30 @@ export async function runDailyUpdates(store: SignStore, envelopeIds: string[], n
     const signers = await store.signers(id);
     const order = await orderOf(store, id, signers.length);
     const rows = rowsOf(signers, order, events);
+    /* everyone who signs or approves has done so (only our own fill-in, e.g. the date, is left): stop */
+    if (rows.every((r) => r.done || r.role.startsWith("Fills in"))) continue;
     const names = new Map(signers.map((s) => [s.email.toLowerCase(), s.name]));
     const sent: string[] = [];
+    /* 0461: a preview built exactly as for that person, but with no real signing link */
+    const as = u.previewAs?.trim().toLowerCase() || null;
+    if (as && !signers.some((x) => x.email.toLowerCase() === as)) continue;
     for (const to of u.to) {
-      const mail = dailyEmail({ env, u, rows, toName: names.get(to) ?? "", now, button: buttonFor(u.links?.[to], to, signers) });
+      const mail = as
+        ? dailyEmail({ env, u, rows, toName: names.get(as) ?? "", now, button: `${SITE}/fd-sign` })
+        : dailyEmail({ env, u, rows, toName: names.get(to) ?? "", now, button: buttonFor(u.links?.[to], to, signers) });
+      const subject = as ? `[Preview] ${mail.subject}` : mail.subject;
       if (dry) { sent.push(to); continue; }
-      const ok = await sendEmail({ kind: "daily_update", to, name: names.get(to) ?? to.split("@")[0]!, subject: mail.subject, html: mail.html, text: mail.text, link: "" }).catch(() => false);
+      const ok = await sendEmail({ kind: "daily_update", to, name: names.get(to) ?? to.split("@")[0]!, subject, html: mail.html, text: mail.text, link: "" }).catch(() => false);
       if (ok) sent.push(to);
+    }
+    if (as && !dry) {
+      /* a preview goes once: put back the setting that was in force before it (or off), and count no real send */
+      /* the last real setting before this preview (earlier previews are skipped, so they never come back) */
+      const lines = events.filter((e) => e.event === "daily_update" && !/"previewAs"\s*:/.test(e.detail ?? ""));
+      await store.addEvent({ envelope_id: id, signer_id: null, event: "daily_update_preview_sent", ip: null, user_agent: null, detail: `${sgtSlot(now).day} ${sent.join(", ")}` });
+      await store.addEvent({ envelope_id: id, signer_id: null, event: "daily_update", ip: null, user_agent: null, detail: lines.length ? lines[lines.length - 1]!.detail : "off" });
+      out.push(...sent.map((t) => `PREVIEW ${env.title} → ${t}`));
+      continue;
     }
     if (sent.length && !dry) await store.addEvent({ envelope_id: id, signer_id: null, event: "daily_update_sent", ip: null, user_agent: null, detail: `${sgtSlot(now).day} ${sent.join(", ")}` });
     out.push(...sent.map((t) => `${env.title} → ${t}`));

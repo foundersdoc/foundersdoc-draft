@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { portfolio } from "@/lib/cosec/portfolio";
-import { BILL_AHEAD_DAYS, REMIND_DAYS, type RetainerState } from "@/lib/cosec/billing";
+import { BILL_AHEAD_DAYS, REMIND_DAILY_FROM, REMIND_FIRST, type RetainerState } from "@/lib/cosec/billing";
 import Shell, { PageHead, TEAM_NAV } from "../ui/Shell";
 import { day, money, relDays } from "../ui/format";
 import { teamClients } from "../ui/data";
@@ -54,7 +54,7 @@ export default async function BillingPage() {
 
       <PageHead
         title="Annual retainers"
-        desc={`Each client's next retainer billing, soonest first. "Bill soon" from ${BILL_AHEAD_DAYS} days before. A reminder is posted in the Cosec Slack channel ${REMIND_DAYS.filter((d) => d > 0).join(" and ")} days before, on the day, and every week while it is late. Change a date on the client's Billing page.`}
+        desc={`Each client's next retainer billing, soonest first. "Bill soon" from ${BILL_AHEAD_DAYS} days before. A reminder is posted in the Cosec Slack channel ${REMIND_FIRST} days before, then weekly, then every day from ${REMIND_DAILY_FROM} days before until the invoice is added. Change a date on the client's Billing page.`}
       />
       <section className="cs-box flush">
         <div className="cs-table cs-inv">
