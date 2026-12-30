@@ -12,6 +12,8 @@ import { POST as verifyRoute } from "@/app/api/sign/verify/route";
 import { POST as submitRoute } from "@/app/api/sign/submit/route";
 import { GET as fileRoute } from "@/app/api/sign/file/route";
 import { POST as remindRoute } from "@/app/api/sign/remind/route";
+import { docOnly, fileNameOf } from "./filename";
+import { byLine } from "./pdf";
 
 /**
  * FD Sign, end to end (0243): send → open → code → sign → signed copy, and the rules in between.
@@ -455,12 +457,39 @@ test("the signing pages' own routes: no code, no signature; the right browser si
   const ok = await file(token);
   assert.equal(ok.status, 200);
   assert.equal(ok.headers.get("content-type"), "application/pdf");
-  assert.match(ok.headers.get("content-disposition") ?? "", /Signed - Consultancy Agreement \(with audit trail\)\.pdf/);
+  /* 0467 (Rachel): the exact name it was uploaded with, never "Signed - …" */
+  assert.match(ok.headers.get("content-disposition") ?? "", /filename="Consultancy_Agreement\.pdf"/);
+  assert.doesNotMatch(ok.headers.get("content-disposition") ?? "", /Signed - |audit trail/);
   assert.equal(Buffer.from((await ok.arrayBuffer()).slice(0, 5)).toString(), "%PDF-");
+
   assert.equal((await file("x".repeat(43))).status, 404);
 });
 
 test("nothing left the machine", () => {
   /* the only requests a test run makes are for the signed copy's fonts, from its own address; all are refused */
   assert.deepEqual(network.filter((u) => !u.startsWith(ORIGIN)), []);
+});
+
+
+/* 0467 (Rachel, 30 Dec): keep the file name exactly as uploaded; the certificate names the sender, not a login email */
+test("the file keeps the exact name it was uploaded with", () => {
+  assert.equal(fileNameOf("BRAVE Employment Agreement - Edric Poon 29Dec2026 v3 CLEAN EXE.pdf", "x"), "BRAVE Employment Agreement - Edric Poon 29Dec2026 v3 CLEAN EXE.pdf");
+  assert.equal(fileNameOf("Contrat de travail – Élodie.PDF", "x"), "Contrat de travail – Élodie.PDF");
+  assert.equal(fileNameOf("", "NDA Acme"), "NDA Acme.pdf");
+  assert.equal(fileNameOf(null, "  "), "document.pdf");
+  assert.doesNotMatch(fileNameOf("a.pdf", "t"), /^Signed|audit trail/);
+});
+
+test("certificate: the request is shown under the sender's name, never the login email", () => {
+  assert.equal(byLine({ event: "created", detail: "someone.personal@gmail.com" }, "Founders Doc"), "Founders Doc");
+  assert.equal(byLine({ event: "created", detail: "someone.personal@gmail.com" }, null), "Founders Doc");
+  assert.equal(byLine({ event: "copy_sent", detail: "administrator@foundersdoc.com" }, "Founders Doc"), "administrator@foundersdoc.com");
+  assert.equal(byLine({ event: "voided", detail: null }, "Acme"), "Founders Doc");
+});
+
+test("a downloaded signed copy always carries the certificate; only the preview shows the document alone", () => {
+  assert.equal(docOnly({ signed: true, doc: true, download: false }), true, "on-screen preview");
+  assert.equal(docOnly({ signed: true, doc: true, download: true }), false, "download: certificate attached");
+  assert.equal(docOnly({ signed: true, doc: false, download: true }), false);
+  assert.equal(docOnly({ signed: false, doc: true, download: false }), false);
 });

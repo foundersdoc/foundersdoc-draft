@@ -290,7 +290,8 @@ export interface SignView {
     title: string;
     pages: number | null;
     status: Envelope["status"];
-    signers: Array<{ name: string; role: string; status: Signer["status"]; signedAt: string | null; me: boolean }>;
+    /** 0468: does = what each person does (sign, approve, or fill in only), so a fill-in is never shown as "Signed" */
+    signers: Array<{ name: string; role: string; status: Signer["status"]; signedAt: string | null; me: boolean; does?: "sign" | "approve" | "fill" }>;
     /** Where THIS signer signs on this document. */
     fields: SignField[];
     /** 0316: boxes other people still fill in (grey placeholders, no values) */
@@ -347,7 +348,7 @@ export async function viewForToken(store: SignStore, token: string, who: Who | n
       title: env.title,
       pages: env.page_count,
       status: env.status,
-      signers: all.map((s) => ({ name: s.name, role: s.role, status: s.status, signedAt: s.signed_at, me: s.id === me.id })),
+      signers: all.map((s) => ({ name: s.name, role: s.role, status: s.status, signedAt: s.signed_at, me: s.id === me.id, does: approvesOnly(o, s.position) ? ("approve" as const) : fillsOnly(o, s) ? ("fill" as const) : ("sign" as const) })),
       ...(await (async () => {
         const fs = await fieldsFor(store, env.id, all);
         const l = laterBoxes({
@@ -647,7 +648,8 @@ export async function signedPdf(store: SignStore, envelopeId: string, opts: { au
       if (p) pngs.set(s.id, p);
     }
   }
-  const out = await buildSignedPdf({ original, envelope: env, signers, pngs, events: await store.events(envelopeId), fields: await fieldsFor(store, envelopeId, signers), audit: opts.audit, fontBytes: opts.origin ? await signFonts(opts.origin).catch(() => null) : null });
+  const senderName = (await store.ownerOf(envelopeId).catch(() => null))?.owner_name ?? null;
+  const out = await buildSignedPdf({ original, envelope: env, signers, pngs, events: await store.events(envelopeId), fields: await fieldsFor(store, envelopeId, signers), audit: opts.audit, fontBytes: opts.origin ? await signFonts(opts.origin).catch(() => null) : null, senderName });
   /* 0316: the document ID on every page (ESOP certificates keep their own design) */
   return env.esop_holder_id ? out : stampId(out, envelopeId);
 }

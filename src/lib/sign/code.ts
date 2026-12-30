@@ -157,6 +157,14 @@ export async function verifyCode(store: SignStore, token: string, code: string, 
 }
 
 /** Has this browser confirmed the code for this link in the last 30 minutes? */
+/** 0468 (Rachel, 30 Dec: "tell people they need to do it within a certain time window"): until when this browser's
+ *  confirmation lasts (ISO), or null when it is not confirmed. */
+export async function verifiedUntil(store: SignStore, token: string, secret: string | undefined): Promise<string | null> {
+  if (!(await isVerified(store, token, secret))) return null;
+  const row = await store.getCode(hashToken(token)).catch(() => null);
+  return row?.verified_at ? new Date(Date.parse(row.verified_at) + VERIFIED_MINUTES * 60_000).toISOString() : null;
+}
+
 export async function isVerified(store: SignStore, token: string, secret: string | undefined): Promise<boolean> {
   if (!secret || !isTokenShape(token)) return false;
   const row = await store.getCode(hashToken(token)).catch(() => null);

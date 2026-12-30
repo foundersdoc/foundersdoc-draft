@@ -92,6 +92,9 @@ function trimmed(c: HTMLCanvasElement): string {
   return out.toDataURL("image/png");
 }
 
+/* 0468: when a fresh confirmation ends (outside render: called from the code check only) */
+const minutesFromNow = (m: number) => Date.now() + m * 60_000;
+
 export default function SignClient({
   token,
   view,
@@ -100,13 +103,30 @@ export default function SignClient({
   token: string;
   view: SignView;
   /** 0222: channel = how the sender chose to send the code; email = the masked email, for "send it by email instead" */
-  code?: { required: boolean; verified: boolean; to: string; channel?: CodeChannel; email?: string };
+  code?: { required: boolean; verified: boolean; to: string; channel?: CodeChannel; email?: string; /** 0468 */ until?: string | null; minutes?: number };
 }) {
   /* signing code before signing (lib/sign/code.ts): email, WhatsApp or SMS */
   const [ok, setOk] = useState(!code.required || code.verified);
   const [via, setVia] = useState<{ channel: CodeChannel; to: string }>({ channel: code.channel ?? "email", to: code.to });
   const by = via.channel === "email" ? "email" : CHANNEL_TEXT[via.channel];
   const [codeSent, setCodeSent] = useState(false);
+  /* 0468 (Rachel, 30 Dec): a confirmation lasts a set time (30 minutes). Say so, and when it runs out, ask for a new
+     code straight away with a clear note, instead of an error when the person presses the button. Entries are kept. */
+  const mins = code.minutes ?? 30;
+  const [until, setUntil] = useState<number | null>(code.until ? Date.parse(code.until) : null);
+  const [lapsed, setLapsed] = useState(false);
+  useEffect(() => {
+    if (!code.required || !ok || !until) return;
+    const left = until - Date.now();
+    const end = () => {
+      setOk(false);
+      setCodeSent(false);
+      setLapsed(true);
+    };
+    if (left <= 0) return end();
+    const t = setTimeout(end, Math.min(left, 2_147_000_000));
+    return () => clearTimeout(t);
+  }, [code.required, ok, until]);
   /* 0318 (Rachel: "they said to email me a code … but then there was no place to insert the code"): phones often
      reload the page while you switch to your email app for the code, which forgot that a code was sent. The page
      now remembers it for 10 minutes (the code's life), and "I already have a code" always opens the box. */
@@ -177,6 +197,9 @@ export default function SignClient({
       const j = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) throw new Error(j.error || "That code isn't right.");
       setOk(true);
+      setLapsed(false);
+      setErr("");
+      setUntil(minutesFromNow(mins));
       try {
         window.localStorage.removeItem(codeKey);
       } catch {
@@ -447,8 +470,14 @@ export default function SignClient({
       });
       const j = (await res.json().catch(() => ({}))) as { error?: string; needCode?: boolean };
       if (j.needCode) {
+        /* 0468: the confirmation ran out: a clear note by the code box, not an error by the button */
         setOk(false);
         setCodeSent(false);
+        setLapsed(true);
+        setBusy(false);
+        setErr("");
+        setTimeout(() => document.getElementById("fs-verify")?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
+        return;
       }
       if (!res.ok) throw new Error(j.error || "Could not sign. Please try again.");
       router.refresh();
@@ -554,10 +583,12 @@ export default function SignClient({
             <ol className="fs-order-line">
               {d.signers.map((s, i) => {
                 const firstWaiting = d.signers.findIndex((x) => x.status === "waiting");
-                const isApprover = /approver/i.test(s.role);
+                /* 0468 (Rachel: "This one says i signed but the system didn't sign"): what they did, in its own word */
+                const isApprover = s.does ? s.does === "approve" : /approver/i.test(s.role);
+                const doneWord = isApprover ? "Approved" : s.does === "fill" ? "Completed" : "Signed";
                 const what =
                   s.status === "signed"
-                    ? `${isApprover ? "Approved" : "Signed"}${s.signedAt ? ` ${fmt(s.signedAt)}` : ""}`
+                    ? `${doneWord}${s.signedAt ? ` ${fmt(s.signedAt)}` : ""}`
                     : closed
                       ? closed.pending
                       : s.me && ready
@@ -706,9 +737,14 @@ export default function SignClient({
           )}
           {view.state === "ready" && !ok && (
             <div className="fs-card fs-verify" id="fs-verify">
-              <h2>First, confirm it&rsquo;s you</h2>
+              <h2>{lapsed ? "Please confirm it\u2019s you again" : "First, confirm it\u2019s you"}</h2>
+              {lapsed && (
+                <p className="fs-small fs-tight" role="status">
+                  For your security, a confirmation lasts {mins} minutes, and yours has ended. Please get a new code to continue. Everything you have filled in is kept.
+                </p>
+              )}
               <p className="fs-small fs-tight">
-                {codeSent ? "We sent" : "We\u2019ll send"} a 6-digit code {via.channel === "email" ? "by email" : `by ${by}`} to <b>{via.to}</b>. It works for 10 minutes.
+                {codeSent ? "We sent" : "We\u2019ll send"} a 6-digit code {via.channel === "email" ? "by email" : `by ${by}`} to <b>{via.to}</b>. It works for 10 minutes. Once confirmed, you have {mins} minutes to finish.
               </p>
               {!codeSent ? (
                 <>
@@ -834,7 +870,7 @@ export default function SignClient({
           {view.state === "ready" && ok && !fillOnly && (
             <div className="fs-card fs-sigcard">
               <h2>Your signature</h2>
-              {code.required && <p className="fs-verified">✓ {via.channel === "email" ? "Email" : CHANNEL_TEXT[via.channel]} confirmed</p>}
+              {code.required && <p className="fs-verified">✓ {via.channel === "email" ? "Email" : CHANNEL_TEXT[via.channel]} confirmed{until ? ` · please finish within ${mins} minutes` : ""}</p>}
               {adopted ? (
                 <button className="fs-adopted" onClick={() => openSheet(null)} aria-label="Change your signature">
                   {mode === "draw" && png ? (

@@ -2,7 +2,7 @@ import { cookies, headers } from "next/headers";
 import { signStore } from "@/lib/sign/store";
 import { codeNeeded, viewForToken } from "@/lib/sign/service";
 import { who } from "@/lib/sign/http";
-import { CODE_COOKIE, codeRequired, codeTarget, isVerified, maskEmail } from "@/lib/sign/code";
+import { CODE_COOKIE, codeRequired, codeTarget, maskEmail, VERIFIED_MINUTES, verifiedUntil } from "@/lib/sign/code";
 import SignClient from "./SignClient";
 import "../sign.css";
 
@@ -40,8 +40,9 @@ export default async function SignPage({ params }: { params: Promise<{ token: st
   }
   /* 0320: people who only approve need no code */
   const needCode = view.state === "ready" && codeRequired(store) && (await codeNeeded(store, token));
-  const verified = needCode ? await isVerified(store, token, (await cookies()).get(CODE_COOKIE)?.value) : true;
+  const until = needCode ? await verifiedUntil(store, token, (await cookies()).get(CODE_COOKIE)?.value) : null;
+  const verified = needCode ? !!until : true;
   /* 0222: by WhatsApp / SMS when the sender chose it (and it's set up), else email */
   const t = needCode ? await codeTarget(store, token).catch(() => null) : null;
-  return <SignClient token={token} view={view} code={{ required: needCode, verified, to: t?.to ?? maskEmail(view.signerEmail), channel: t?.channel ?? "email", email: maskEmail(view.signerEmail) }} />;
+  return <SignClient token={token} view={view} code={{ required: needCode, verified, until, minutes: VERIFIED_MINUTES, to: t?.to ?? maskEmail(view.signerEmail), channel: t?.channel ?? "email", email: maskEmail(view.signerEmail) }} />;
 }

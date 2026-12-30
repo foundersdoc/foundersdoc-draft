@@ -75,6 +75,8 @@ test("Nathan approves and signs in one go: Lin is released, and the other approv
     assert.equal(v.approveOnly, false, "he signs, so he is not 'approve only'");
     assert.equal(v.fillOnly, false);
     assert.equal(v.approvesFor, "Lin Chen");
+    /* 0468: each person carries what they do, so a fill-in is shown as "Completed", never "Signed" */
+    assert.deepEqual(v.documents[0]!.signers.map((x) => x.does), ["sign", "sign", "sign", "sign", "approve", "sign", "fill"]);
     await assert.rejects(sign("nathan@example.com", "none"), /Please sign first/);
     await sign("nathan@example.com");
     assert.ok(link("lin@example.com"), "his signature released Lin");
