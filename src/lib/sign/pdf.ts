@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import fontkit from "@pdf-lib/fontkit";
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from "pdf-lib";
 import type { Envelope, SignEvent, SignField, Signer } from "./store";
+import { dateTimeSgt, historyOf, type HistoryKind } from "./audit-view";
 
 /**
  * The signed PDF: the original pages with each signature stamped into its
@@ -57,32 +58,6 @@ export function byLine(e: { event: string; detail: string | null }, senderName: 
   return e.detail ?? "Founders Doc";
 }
 
-const EVENT_TEXT: Record<string, string> = {
-  created: "Document created and sent for signing",
-  invited: "Signing link sent",
-  viewed: "Opened the document",
-  signed: "Signed",
-  completed: "All parties signed - completed",
-  filed: "Signed copy filed on the ESOP dashboard",
-  link: "New signing link issued",
-  reminded: "Reminder sent",
-  code_sent: "Signing code sent",
-  code_verified: "Signing code confirmed",
-  code_locked: "Code locked after 5 wrong tries",
-  voided: "Request cancelled by Founders Doc",
-  copy_sent: "Signed copy sent (CC)",
-  supplement: "Supplemental document inserted",
-  controller: "Key controller added (status updates)",
-  order: "Signing order set",
-  drafted: "Saved as a draft",
-  remind_daily: "Daily reminders on",
-  filled: "Filled in (no signature needed)",
-  approved: "Approved (no signature needed)",
-  /* 0347: FD Sign links: Founders Doc signs once, when the link is set up */
-  fd_signed: "Sender signed once, before sending (link)",
-  /* 0349: the sender's signature was already on the uploaded document */
-  presigned: "Already signed by the sender (on the document)",
-};
 
 function wrap(text: string, font: PDFFont, size: number, width: number, t: (s: string) => string = pdfText): string[] {
   const out: string[] = [];
@@ -133,18 +108,7 @@ export async function buildSignedPdf(input: {
   const line = rgb(0.84, 0.84, 0.82);
   const gold = rgb(0.95, 0.75, 0.29);
 
-  const footer = (p: PDFPage, label: string) => {
-    p.drawLine({ start: { x: M, y: 40 }, end: { x: W - M, y: 40 }, thickness: 0.5, color: line });
-    p.drawText(T(`FD Sign by Founders Doc  ·  ${label}  ·  Envelope ${envelope.id}`), { x: M, y: 26, size: 7.5, font, color: grey });
-  };
-  const header = (p: PDFPage, title: string) => {
-    p.drawRectangle({ x: M, y: H - M - 4, width: 46, height: 18, color: rgb(0.09, 0.09, 0.09) });
-    p.drawText("FD SIGN", { x: M + 6, y: H - M + 1, size: 7.5, font: bold, color: rgb(1, 1, 1) });
-    p.drawText(T(title), { x: M, y: H - M - 34, size: 18, font: bold, color: ink });
-    p.drawText(T(envelope.title), { x: M, y: H - M - 52, size: 10, font, color: grey });
-    p.drawRectangle({ x: M, y: H - M - 62, width: 40, height: 2.5, color: gold });
-    return H - M - 86;
-  };
+
 
   const images = new Map<string, Awaited<ReturnType<typeof doc.embedPng>>>();
   for (const s of signers) {
@@ -243,56 +207,189 @@ export async function buildSignedPdf(input: {
 
   if (input.audit === false) return doc.save();
 
-  /* ── audit trail ──────────────────────────────────────────────────── */
+  /* ── signing certificate (0469): a cover with a completion seal, the signers at a glance, the technical record, then
+     the document's history as a timeline. FD's own look (gold accents), clean and easy to read. ── */
+  const dark = rgb(0.09, 0.09, 0.09);
+  const soft = rgb(0.98, 0.976, 0.965);
+  const goldSoft = rgb(0.965, 0.937, 0.843);
+  const goldInk = rgb(0.54, 0.43, 0.07);
+  const green = rgb(0.12, 0.42, 0.21);
+  const greenSoft = rgb(0.9, 0.96, 0.92);
+  const done = envelope.status === "completed";
+  /* a rounded box (pdf-lib draws square ones): x, y = bottom-left */
+  const box = (p: PDFPage, x: number, yb: number, w: number, h: number, fill = soft, border = line, r = 6) =>
+    p.drawSvgPath(`M ${r} 0 H ${w - r} A ${r} ${r} 0 0 1 ${w} ${r} V ${h - r} A ${r} ${r} 0 0 1 ${w - r} ${h} H ${r} A ${r} ${r} 0 0 1 0 ${h - r} V ${r} A ${r} ${r} 0 0 1 ${r} 0 Z`, { x, y: yb + h, color: fill, borderColor: border, borderWidth: 0.6 });
+  const caps = (p: PDFPage, t: string, x: number, yy: number, c = grey, size = 6.8) => p.drawText(t.toUpperCase(), { x, y: yy, size, font: bold, color: c });
+  const head = (p: PDFPage, cont = false) => {
+    p.drawRectangle({ x: 0, y: H - 5, width: W, height: 5, color: gold });
+    p.drawRectangle({ x: M, y: H - M - 4, width: 46, height: 18, color: dark });
+    p.drawText("FD SIGN", { x: M + 6, y: H - M + 1, size: 7.5, font: bold, color: rgb(1, 1, 1) });
+    const t = cont ? "SIGNING CERTIFICATE (CONTINUED)" : "SIGNING CERTIFICATE · AUDIT TRAIL";
+    caps(p, t, W - M - bold.widthOfTextAtSize(t, 6.8), H - M + 2);
+    return H - M - 30;
+  };
+  const foot = (p: PDFPage) => {
+    p.drawLine({ start: { x: M, y: 40 }, end: { x: W - M, y: 40 }, thickness: 0.5, color: line });
+    p.drawText(T(`FD Sign by Founders Doc  ·  Signing certificate  ·  Document ID ${envelope.id.toUpperCase()}`), { x: M, y: 26, size: 7, font, color: grey });
+  };
   let page = doc.addPage([W, H]);
-  let y = header(page, "Audit trail");
-  const facts: Array<[string, string]> = [
-    ["Document", envelope.file_name],
-    ["Envelope ID", envelope.id],
+  let y = head(page);
+
+  /* title and the completion seal */
+  page.drawText("Signing certificate", { x: M, y: y - 8, size: 21, font: bold, color: ink });
+  const tl = wrap(envelope.title, bold, 11, W - 2 * M - 100, T);
+  tl.forEach((l, i) => page.drawText(l, { x: M, y: y - 30 - i * 14, size: 11, font: bold, color: ink }));
+  page.drawText(T(envelope.file_name), { x: M, y: y - 30 - tl.length * 14, size: 8.5, font, color: grey });
+  const sx = W - M - 36, sy = y - 22;
+  const sealC = done ? green : goldInk;
+  page.drawCircle({ x: sx, y: sy, size: 33, color: done ? greenSoft : goldSoft, borderColor: sealC, borderWidth: 1.2 });
+  page.drawCircle({ x: sx, y: sy, size: 28, borderColor: sealC, borderWidth: 0.4 });
+  page.drawSvgPath(done ? "M -6 0.5 L -1.8 4.6 L 6.4 -4.4" : "M 0 -5 L 0 1 M 0 4 L 0 4.6", { x: sx, y: sy + 9, borderColor: sealC, borderWidth: 1.8 });
+  const sealT = done ? "COMPLETED" : "IN PROGRESS";
+  page.drawText(sealT, { x: sx - bold.widthOfTextAtSize(sealT, 6.8) / 2, y: sy - 9, size: 6.8, font: bold, color: sealC });
+  const sealD = done && envelope.completed_at ? dateTimeSgt(envelope.completed_at).date.toUpperCase() : "";
+  if (sealD) page.drawText(sealD, { x: sx - font.widthOfTextAtSize(sealD, 6) / 2, y: sy - 18, size: 6, font, color: sealC });
+  y -= 62 + tl.length * 14;
+
+  /* three facts at a glance */
+  const cw = (W - 2 * M - 20) / 3;
+  const sent = dateTimeSgt(envelope.created_at);
+  const fin = envelope.completed_at ? dateTimeSgt(envelope.completed_at) : null;
+  const cards: Array<[string, string, string]> = [
+    ["Sent", sent.date, sent.time],
+    ["Completed", fin ? fin.date : "Not yet", fin ? fin.time : "Waiting for signatures"],
+    ["People", `${signers.length} ${signers.length === 1 ? "person" : "people"}`, `${signers.filter((x) => x.status === "signed").length} of ${signers.length} done`],
+  ];
+  cards.forEach(([k, v, sub], i) => {
+    const x = M + i * (cw + 10);
+    box(page, x, y - 50, cw, 50);
+    caps(page, k, x + 12, y - 16);
+    page.drawText(T(v), { x: x + 12, y: y - 31, size: 10.5, font: bold, color: ink });
+    page.drawText(T(sub), { x: x + 12, y: y - 43, size: 7.5, font, color: grey });
+  });
+  y -= 74;
+
+  /* the people, two to a row */
+  page.drawText("Signers", { x: M, y, size: 11, font: bold, color: ink });
+  y -= 12;
+  const did = (id: string) => (events.some((e) => e.signer_id === id && e.event === "approved") ? "Approved" : events.some((e) => e.signer_id === id && e.event === "filled") ? "Filled in" : "Signed");
+  const pw = (W - 2 * M - 12) / 2;
+  const ini = (n: string) => n.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("");
+  signers.slice().sort((a, b) => a.position - b.position).forEach((s, i) => {
+    const col = i % 2;
+    if (col === 0 && i > 0) y -= 74;
+    if (col === 0 && y - 68 < 70) {
+      foot(page);
+      page = doc.addPage([W, H]);
+      y = head(page, true);
+    }
+    const x = M + col * (pw + 12);
+    box(page, x, y - 68, pw, 68, rgb(1, 1, 1));
+    page.drawCircle({ x: x + 22, y: y - 22, size: 12, color: goldSoft });
+    const it = T(ini(s.name));
+    page.drawText(it, { x: x + 22 - bold.widthOfTextAtSize(it, 8) / 2, y: y - 25, size: 8, font: bold, color: goldInk });
+    page.drawText(T(s.name).slice(0, 40), { x: x + 42, y: y - 18, size: 9.5, font: bold, color: ink });
+    const fit = (t: string, size: number, w: number) => {
+      let v = T(t);
+      while (v.length > 3 && font.widthOfTextAtSize(v, size) > w) v = v.slice(0, -2);
+      return v === T(t) ? v : `${v.trimEnd()}...`;
+    };
+    if (s.role) page.drawText(fit(s.role, 7.5, pw - 54), { x: x + 42, y: y - 30, size: 7.5, font, color: grey });
+    page.drawText(fit(s.email, 7.5, pw - 54), { x: x + 42, y: y - (s.role ? 40 : 30), size: 7.5, font, color: grey });
+    const ok = s.status === "signed";
+    const word = ok ? `${did(s.id)} ${s.signed_at ? `${dateTimeSgt(s.signed_at).date}, ${dateTimeSgt(s.signed_at).time.slice(0, 5)} SGT` : ""}` : "Not done yet";
+    if (ok) page.drawSvgPath("M 0 -2.6 L 2.2 -0.4 L 6.4 -5", { x: x + 42, y: y - 53, borderColor: green, borderWidth: 1.3 });
+    page.drawText(T(word), { x: x + (ok ? 52 : 42), y: y - 56, size: 8, font: bold, color: ok ? green : goldInk });
+    if (events.some((e) => e.signer_id === s.id && e.event === "code_verified")) {
+      const v = "EMAIL VERIFIED";
+      const vw = bold.widthOfTextAtSize(v, 5.8);
+      box(page, x + pw - 12 - vw - 12, y - 22, vw + 12, 12, greenSoft, greenSoft, 6);
+      page.drawText(v, { x: x + pw - 12 - vw - 6, y: y - 18, size: 5.8, font: bold, color: green });
+    }
+  });
+  y -= 92;
+
+  /* the technical record */
+  const how = events.some((e) => e.event === "code_verified")
+    ? "Each signer opened a private link sent to their email, confirmed a one-time code sent to that email, agreed to sign electronically, and signed (s 8 Electronic Transactions Act 2010, Singapore). Signatures are on the document's signature lines."
+    : "Each signer opened a private link, agreed to sign electronically, and signed (s 8 Electronic Transactions Act 2010, Singapore). Signatures are on the document's signature lines.";
+  const rec: Array<[string, string]> = [
+    ["Document ID", envelope.id.toUpperCase()],
     ["Original SHA-256", envelope.original_sha256],
     ["Pages in original", String(envelope.page_count ?? "-")],
-    ["Sent", sgt(envelope.created_at)],
-    ["Completed", sgt(envelope.completed_at)],
-    ["Status", envelope.status === "completed" ? "Completed - all parties signed" : "In progress"],
-    [
-      "How signed",
-      events.some((e) => e.event === "code_verified")
-        ? "Each signer opened a private link sent to their email, confirmed a one-time code sent to that email, agreed to sign electronically, and signed (s 8 Electronic Transactions Act 2010, Singapore). Signatures are on the document's signature lines."
-        : "Each signer opened a private link, agreed to sign electronically, and signed (s 8 Electronic Transactions Act 2010, Singapore). Signatures are on the document's signature lines.",
-    ],
+    ["Time zone", "Singapore time (SGT, UTC+8)"],
   ];
-  for (const [k, v] of facts) {
-    page.drawText(T(k), { x: M, y, size: 8.5, font: bold, color: grey });
-    const lines = wrap(v, font, 9, W - 2 * M - 120, T);
-    lines.forEach((l, i) => page.drawText(l, { x: M + 120, y: y - i * 12, size: 9, font, color: ink }));
-    y -= 14 + (lines.length - 1) * 12;
+  const howLines = wrap(how, font, 8, W - 2 * M - 24, T);
+  const recH = 28 + rec.length * 13 + 8 + howLines.length * 10.5 + 10;
+  if (y - recH < 70) {
+    foot(page);
+    page = doc.addPage([W, H]);
+    y = head(page, true);
   }
-  y -= 10;
-  const cols = [M, M + 130, M + 330, M + 470];
-  const head = ["Time (Singapore)", "Event", "By", "IP address"];
-  head.forEach((t, i) => page.drawText(t, { x: cols[i], y, size: 8, font: bold, color: grey }));
-  y -= 6;
-  page.drawLine({ start: { x: M, y }, end: { x: W - M, y }, thickness: 0.5, color: line });
-  y -= 14;
-  const byId = new Map(signers.map((s) => [s.id, s]));
-  for (const e of events) {
-    /* 0321: where Slack updates go is a setting, not a signing step */
-    if (e.event === "slack_updates" || e.event === "daily_update" || e.event === "daily_update_sent" || e.event === "daily_update_preview_sent") continue;
-    if (y < 70) {
-      footer(page, "Audit trail");
+  box(page, M, y - recH, W - 2 * M, recH);
+  caps(page, "Record", M + 12, y - 16);
+  rec.forEach(([k, v], i) => {
+    page.drawText(T(k), { x: M + 12, y: y - 32 - i * 13, size: 8, font: bold, color: ink });
+    page.drawText(T(v), { x: M + 120, y: y - 32 - i * 13, size: k === "Original SHA-256" ? 7 : 8, font, color: ink });
+  });
+  const hy = y - 32 - rec.length * 13 - 6;
+  howLines.forEach((l, i) => page.drawText(l, { x: M + 12, y: hy - i * 10.5, size: 8, font, color: grey }));
+  y -= recH + 26;
+
+  /* the document's history, as a timeline */
+  const historyTitle = (p: PDFPage, yy: number) => {
+    p.drawText("Document history", { x: M, y: yy, size: 11, font: bold, color: ink });
+    return yy - 26;
+  };
+  if (y < 160) {
+    foot(page);
+    page = doc.addPage([W, H]);
+    y = head(page, true);
+  }
+  y = historyTitle(page, y);
+  const ICON: Record<HistoryKind, string> = {
+    sent: "M -3 3 L 3 -3 M -0.5 -3 L 3 -3 L 3 0.5",
+    emailed: "M -3.8 -2.6 L 3.8 -2.6 L 3.8 2.6 L -3.8 2.6 Z M -3.8 -2.6 L 0 0.6 L 3.8 -2.6",
+    viewed: "M -4.4 0 Q 0 -4 4.4 0 Q 0 4 -4.4 0 Z M -1.1 0 A 1.1 1.1 0 1 0 1.1 0 A 1.1 1.1 0 1 0 -1.1 0",
+    verified: "M -3 0.2 L -0.9 2.3 L 3.2 -2.3",
+    locked: "M -3 -0.4 L 3 -0.4 L 3 3.6 L -3 3.6 Z M -1.8 -0.4 L -1.8 -2.2 Q 0 -4.4 1.8 -2.2 L 1.8 -0.4",
+    signed: "M -4 1.8 C -2.6 -3.4 -1.1 3.4 0.4 -0.7 C 1.1 -2.2 1.8 0.7 4 -0.4 M -4 3.6 L 4 3.6",
+    approved: "M -3 0.2 L -0.9 2.3 L 3.2 -2.3",
+    filled: "M -3 3 L -3 1.4 L 1.5 -3.1 L 3.1 -1.5 L -1.4 3 Z",
+    added: "M 0 -3 L 0 3 M -3 0 L 3 0",
+    copy: "M -3.8 -2.6 L 3.8 -2.6 L 3.8 2.6 L -3.8 2.6 Z M -3.8 -2.6 L 0 0.6 L 3.8 -2.6",
+    completed: "M -3.6 0.2 L -1 2.8 L 3.8 -2.8",
+    cancelled: "M -2.6 -2.6 L 2.6 2.6 M 2.6 -2.6 L -2.6 2.6",
+  };
+  const NODE: Record<HistoryKind, ReturnType<typeof rgb>> = {
+    sent: dark, emailed: rgb(0.55, 0.55, 0.53), viewed: rgb(0.33, 0.43, 0.58), verified: goldInk, locked: rgb(0.66, 0.2, 0.15),
+    signed: green, approved: green, filled: green, added: rgb(0.55, 0.55, 0.53), copy: rgb(0.55, 0.55, 0.53), completed: green, cancelled: rgb(0.66, 0.2, 0.15),
+  };
+  const LX = M + 104, TXX = LX + 20;
+  const textW = W - M - TXX;
+  let prev: number | null = null;
+  for (const r of historyOf(events, signers, input.senderName)) {
+    const lines = wrap(r.text, font, 9, textW, T);
+    const rowH = Math.max(36, 6 + lines.length * 12 + (r.meta ? 11 : 0) + 12);
+    if (y - rowH < 62) {
+      foot(page);
       page = doc.addPage([W, H]);
-      y = header(page, "Audit trail (continued)");
+      y = historyTitle(page, head(page, true));
+      prev = null;
     }
-    const who = e.signer_id ? byId.get(e.signer_id) : null;
-    page.drawText(T(sgt(e.at)), { x: cols[0], y, size: 8, font, color: ink });
-    page.drawText(T(EVENT_TEXT[e.event] ?? e.event).slice(0, 48), { x: cols[1], y, size: 8, font, color: ink });
-    page.drawText(T(who ? `${who.name} (${who.role})` : byLine(e, input.senderName)).slice(0, 34), { x: cols[2], y, size: 8, font, color: ink });
-    page.drawText(T(e.ip ?? "-").slice(0, 40), { x: cols[3], y, size: 8, font, color: ink });
-    if (e.user_agent) {
-      y -= 10;
-      page.drawText(T(e.user_agent).slice(0, 140), { x: cols[1], y, size: 6.5, font, color: grey });
-    }
-    y -= 15;
+    const big = r.kind === "completed";
+    const nr = big ? 9.5 : 8;
+    if (prev !== null) page.drawLine({ start: { x: LX, y: prev }, end: { x: LX, y: y + 2 + nr }, thickness: 1, color: line });
+    page.drawCircle({ x: LX, y: y + 2, size: nr, color: NODE[r.kind] });
+    page.drawSvgPath(ICON[r.kind], { x: LX, y: y + 2, borderColor: rgb(1, 1, 1), borderWidth: 1.1 });
+    const dt = dateTimeSgt(r.at);
+    page.drawText(dt.date, { x: LX - 16 - bold.widthOfTextAtSize(dt.date, 8.5), y: y + 3, size: 8.5, font: bold, color: ink });
+    page.drawText(dt.time, { x: LX - 16 - font.widthOfTextAtSize(dt.time, 7.5), y: y - 8, size: 7.5, font, color: grey });
+    caps(page, r.label, TXX, y + 5, NODE[r.kind], 6);
+    lines.forEach((l, i) => page.drawText(l, { x: TXX, y: y - 6 - i * 12, size: 9, font, color: ink }));
+    if (r.meta) page.drawText(T(r.meta), { x: TXX, y: y - 6 - lines.length * 12, size: 7.5, font, color: grey });
+    prev = y + 2 - nr;
+    y -= rowH;
   }
   /* Anyone who signed but had no box on the document: their signature here. */
   /* 0304: a person who only filled in (no signature kind) never gets a signature drawn for them */
@@ -300,9 +397,9 @@ export async function buildSignedPdf(input: {
   if (unplaced.length) {
     y -= 10;
     if (y < 150) {
-      footer(page, "Audit trail");
+      foot(page);
       page = doc.addPage([W, H]);
-      y = header(page, "Audit trail (continued)");
+      y = head(page, true);
     }
     page.drawText("Signatures", { x: M, y, size: 9, font: bold, color: grey });
     y -= 12;
@@ -311,9 +408,9 @@ export async function buildSignedPdf(input: {
       const col = i % 2;
       if (col === 0 && i > 0) y -= 84;
       if (col === 0 && y < 110) {
-        footer(page, "Audit trail");
+        foot(page);
         page = doc.addPage([W, H]);
-        y = header(page, "Audit trail (continued)");
+        y = head(page, true);
       }
       const x = M + col * (colW + 24);
       drawSignature(page, s, x, y - 44, Math.min(colW, 220), 40);
@@ -322,7 +419,7 @@ export async function buildSignedPdf(input: {
       page.drawText(T(`Signed ${sgt(s.signed_at)}`), { x, y: y - 70, size: 8, font, color: grey });
     });
   }
-  footer(page, "Audit trail");
+  foot(page);
 
   return doc.save();
 }
