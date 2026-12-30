@@ -529,10 +529,12 @@ test("0447 upcoming billing: where each retainer stands, and the Slack reminders
 
   /* reminders fall on one day each: nothing is stored */
   const on = (d: string) => remindToday(retainerView(acme, d));
-  assert.deepEqual(["2027-04-30", "2027-05-01", "2027-05-02", "2027-05-24", "2027-05-31", "2027-06-01", "2027-06-07", "2027-06-14"].map(on), [false, true, false, true, true, false, true, true]);
+  /* 0466: 30 days before, weekly (23, 16, 9), then every day from 7 days before until an invoice is on file */
+  const days = ["2027-04-30", "2027-05-01", "2027-05-02", "2027-05-08", "2027-05-15", "2027-05-22", "2027-05-23", "2027-05-24", "2027-05-25", "2027-05-31", "2027-06-01", "2027-06-02", "2027-06-20"];
+  assert.deepEqual(days.map(on), [false, true, false, true, true, true, false, true, true, true, true, true, true]);
   assert.ok(!remindToday(retainerView(billed, "2027-05-31")), "billed: no reminder");
   assert.equal(reminderLine(acme, retainerView(acme, "2027-05-01")), "💳 Billing reminder: acme Sample Pte. Ltd.'s annual retainer (S$980) is due to be billed on 31 May 2027 (in 30 days). Billing page: https://foundersdoc.com/cosec/acme/billing");
-  assert.match(reminderLine(acme, retainerView(acme, "2027-05-31")), /is due to be billed today \(31 May 2027\)/);
+  assert.match(reminderLine(acme, retainerView(acme, "2027-05-31")), /is due to be billed today \(31 May 2027\)\. Daily reminder until the invoice is added on the Billing page\./);
   assert.match(reminderLine(acme, retainerView(acme, "2027-06-07")), /was due to be billed on 31 May 2027 \(7 days ago\) and no invoice for it is on file yet/);
 
   /* only clients Founders Doc is secretary for */

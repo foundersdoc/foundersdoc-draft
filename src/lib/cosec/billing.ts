@@ -85,10 +85,13 @@ export function retainerView(c: CosecCompany, today: string): RetainerView {
   return { state, nextBilling: r.nextBilling, days, invoice, ...base };
 }
 
-/** When the team is reminded in Slack: 30 days and 7 days before, on the day, then every 7 days while it is late. */
-export const REMIND_DAYS = [30, 7, 0];
+/** When the team is reminded in Slack. 0466 (Rachel, 30 Dec 2026: "1 month before notification to issue then we get weekly
+ *  reminder or daily reminder until someone confirms it has been issued"): 30 days before, then weekly (23, 16 and 9 days
+ *  before), then EVERY DAY from 7 days before, on the day and after it, until the invoice is on the client's Billing page. */
+export const REMIND_FIRST = 30;
+export const REMIND_DAILY_FROM = 7;
 export const remindToday = (v: RetainerView) =>
-  (v.state === "soon" || v.state === "late") && v.days !== undefined && (REMIND_DAYS.includes(v.days) || (v.days < 0 && -v.days % 7 === 0));
+  (v.state === "soon" || v.state === "late") && v.days !== undefined && (v.days <= REMIND_DAILY_FROM || (v.days <= REMIND_FIRST && (REMIND_FIRST - v.days) % 7 === 0));
 
 const longDay = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 const sgd = (n: number) => `S$${n.toLocaleString("en-SG", { maximumFractionDigits: 2 })}`;
@@ -100,7 +103,8 @@ export function reminderLine(c: Pick<CosecCompany, "slug" | "name">, v: Retainer
     ? `is due to be billed on ${longDay(v.nextBilling)} (in ${v.days} day${v.days === 1 ? "" : "s"})`
     : v.days === 0 ? `is due to be billed today (${longDay(v.nextBilling)})`
     : `was due to be billed on ${longDay(v.nextBilling)} (${-v.days} days ago) and no invoice for it is on file yet`;
-  return `💳 Billing reminder: ${what} ${when}. Billing page: ${origin}/cosec/${c.slug}/billing`;
+  const until = v.days !== undefined && v.days <= REMIND_DAILY_FROM ? " Daily reminder until the invoice is added on the Billing page." : "";
+  return `💳 Billing reminder: ${what} ${when}.${until} Billing page: ${origin}/cosec/${c.slug}/billing`;
 }
 
 /** Today's reminders across the clients Founders Doc is secretary for (not archived, not self sign-ups). Pure. */
