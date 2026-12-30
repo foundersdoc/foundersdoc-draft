@@ -47,6 +47,16 @@ const SGT = new Intl.DateTimeFormat("en-GB", {
 });
 export const sgt = (iso: string | null) => (iso ? `${SGT.format(new Date(iso))} SGT` : "-");
 
+/**
+ * 0467 (Rachel, 30 Dec 2026, on the certificate): who did a step that is not a signer's. The request being sent is shown
+ * under the sender's name as typed when sending (e.g. "Founders Doc"), never the email of the account that was logged
+ * in; other steps keep what they record (e.g. who a copy went to), or "Founders Doc".
+ */
+export function byLine(e: { event: string; detail: string | null }, senderName: string | null | undefined): string {
+  if (e.event === "created" || e.event === "drafted") return (senderName ?? "").trim() || "Founders Doc";
+  return e.detail ?? "Founders Doc";
+}
+
 const EVENT_TEXT: Record<string, string> = {
   created: "Document created and sent for signing",
   invited: "Signing link sent",
@@ -102,6 +112,8 @@ export async function buildSignedPdf(input: {
   audit?: boolean;
   /** fonts with full accents (Liberation Sans / Serif Italic); without them, the standard fonts drop accents */
   fontBytes?: { regular: Uint8Array; bold: Uint8Array; script: Uint8Array } | null;
+  /** 0467: the sender's name as typed when sending (shown on the certificate in place of a login email) */
+  senderName?: string | null;
 }): Promise<Uint8Array> {
   const { envelope, signers, pngs, events } = input;
   const fields = input.fields ?? [];
@@ -274,7 +286,7 @@ export async function buildSignedPdf(input: {
     const who = e.signer_id ? byId.get(e.signer_id) : null;
     page.drawText(T(sgt(e.at)), { x: cols[0], y, size: 8, font, color: ink });
     page.drawText(T(EVENT_TEXT[e.event] ?? e.event).slice(0, 48), { x: cols[1], y, size: 8, font, color: ink });
-    page.drawText(T(who ? `${who.name} (${who.role})` : e.detail ?? "Founders Doc").slice(0, 34), { x: cols[2], y, size: 8, font, color: ink });
+    page.drawText(T(who ? `${who.name} (${who.role})` : byLine(e, input.senderName)).slice(0, 34), { x: cols[2], y, size: 8, font, color: ink });
     page.drawText(T(e.ip ?? "-").slice(0, 40), { x: cols[3], y, size: 8, font, color: ink });
     if (e.user_agent) {
       y -= 10;

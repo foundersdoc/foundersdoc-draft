@@ -6,10 +6,13 @@ import { adminEmail } from "@/lib/sign/http";
 import { signAccount } from "@/lib/sign/account";
 import type { SignStore } from "@/lib/sign/store";
 import { stampId } from "@/lib/sign/stamp";
+import { docOnly as onlyDoc, fileNameOf } from "@/lib/sign/filename";
 
 /**
  * GET /api/sign/file?e=<envelope id>&t=<token>[&signed=1][&doc=1][&download=1][&raw=1]
- * doc=1: the signed document on its own (e.g. just the certificate), no audit trail page.
+ * doc=1: the signed document on its own, no audit trail page: for the on-screen preview only. 0467 (Rachel, 30 Dec:
+ * "Cert should always be attached to the signed document like Dropbox Sign"): a signed copy that is downloaded always
+ * carries the FD Sign certificate (audit trail) at the back, whatever is asked for.
  * The original PDF, or the signed one (signatures stamped on their lines + audit
  * trail). Allowed for a signer on that envelope (by their link) or an admin.
  */
@@ -29,7 +32,7 @@ export async function GET(req: NextRequest) {
   const env = await store.envelope(envelopeId);
   if (!env) return NextResponse.json({ error: "Not found." }, { status: 404 });
   const wantSigned = q.get("signed") === "1";
-  const docOnly = wantSigned && q.get("doc") === "1";
+  const docOnly = onlyDoc({ signed: wantSigned, doc: q.get("doc") === "1", download: q.get("download") === "1" });
   let bytes = wantSigned ? await signedPdf(store, envelopeId, { audit: !docOnly, origin: req.nextUrl.origin }) : await store.original(envelopeId);
   if (!bytes) return NextResponse.json({ error: "Not found." }, { status: 404 });
   /* 0316: the document ID on every page of what people read and download (the signed copy has it already).
@@ -47,11 +50,15 @@ export async function GET(req: NextRequest) {
       await downloadStep(store, envelopeId, by, wantSigned).catch(() => undefined);
     });
   }
-  const name = `${wantSigned ? (env.status === "completed" ? "Signed - " : "In progress - ") : ""}${env.title}${docOnly ? "" : wantSigned ? " (with audit trail)" : ""}`.replace(/[^\w .()-]+/g, "_").slice(0, 120) + ".pdf";
+  /* 0467 (Rachel: "do not change the file name… file names are impt"): the file keeps the exact name it was uploaded
+     with, signed or not. Only characters a download header cannot carry are replaced in the plain name; the exact
+     name (any language) goes in filename*. */
+  const exact = fileNameOf(env.file_name, env.title);
+  const plain = exact.replace(/["\\\r\n]/g, "_").replace(/[^\x20-\x7e]/g, "_");
   return new NextResponse(Buffer.from(bytes), {
     headers: {
       "Content-Type": "application/pdf",
-      "Content-Disposition": `${q.get("download") === "1" ? "attachment" : "inline"}; filename="${name}"`,
+      "Content-Disposition": `${q.get("download") === "1" ? "attachment" : "inline"}; filename="${plain}"; filename*=UTF-8''${encodeURIComponent(exact)}`,
       "Cache-Control": "private, no-store",
       "X-Robots-Tag": "noindex",
     },

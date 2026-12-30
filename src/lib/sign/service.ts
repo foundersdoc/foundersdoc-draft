@@ -647,7 +647,8 @@ export async function signedPdf(store: SignStore, envelopeId: string, opts: { au
       if (p) pngs.set(s.id, p);
     }
   }
-  const out = await buildSignedPdf({ original, envelope: env, signers, pngs, events: await store.events(envelopeId), fields: await fieldsFor(store, envelopeId, signers), audit: opts.audit, fontBytes: opts.origin ? await signFonts(opts.origin).catch(() => null) : null });
+  const senderName = (await store.ownerOf(envelopeId).catch(() => null))?.owner_name ?? null;
+  const out = await buildSignedPdf({ original, envelope: env, signers, pngs, events: await store.events(envelopeId), fields: await fieldsFor(store, envelopeId, signers), audit: opts.audit, fontBytes: opts.origin ? await signFonts(opts.origin).catch(() => null) : null, senderName });
   /* 0316: the document ID on every page (ESOP certificates keep their own design) */
   return env.esop_holder_id ? out : stampId(out, envelopeId);
 }

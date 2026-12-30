@@ -270,7 +270,7 @@ export default function DetailPage({ id }: { id: string }) {
                   {doc.status === "completed" && (
                     <a className="fds-btn" style={{ width: "100%", marginTop: 10 }} href={`/api/sign/file?e=${doc.id}&signed=1&download=1`}>
                       <Ic n="shield" s={15} />
-                      Signed PDF with audit trail
+                      Signed PDF with certificate
                     </a>
                   )}
                 </div>
