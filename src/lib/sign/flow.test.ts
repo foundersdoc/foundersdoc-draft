@@ -14,6 +14,7 @@ import { GET as fileRoute } from "@/app/api/sign/file/route";
 import { POST as remindRoute } from "@/app/api/sign/remind/route";
 import { docOnly, fileNameOf } from "./filename";
 import { byLine } from "./pdf";
+import { deviceOf, historyOf } from "./audit-view";
 
 /**
  * FD Sign, end to end (0243): send → open → code → sign → signed copy, and the rules in between.
@@ -492,4 +493,18 @@ test("a downloaded signed copy always carries the certificate; only the preview 
   assert.equal(docOnly({ signed: true, doc: true, download: true }), false, "download: certificate attached");
   assert.equal(docOnly({ signed: true, doc: false, download: true }), false);
   assert.equal(docOnly({ signed: false, doc: true, download: false }), false);
+});
+
+/* 0469: the certificate's document history: plain sentences, setup lines left out, the sender's name, the device */
+test("certificate history: one plain line per step, no setup lines, no login email", () => {
+  const sg = (id: string, name: string, email: string) => ({ id, envelope_id: "e", position: 1, name, email, role: "Director", token_hash: null, status: "signed", invited_at: null, viewed_at: null, signed_at: null, signature_kind: null, typed_name: null, ip: null, user_agent: null }) as never;
+  const ev = (event: string, signer_id: string | null = null, detail: string | null = null) => ({ event, at: "2026-12-30T03:12:22Z", ip: "198.51.100.4", user_agent: "Mozilla/5.0 (iPhone; CPU iPhone OS 27_3_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/159.0 Mobile/15E148 Safari/604.1", detail, signer_id });
+  const rows = historyOf([ev("created", null, "someone.personal@gmail.com"), ev("order"), ev("controller", null, "x@foundersdoc.com"), ev("viewed", "a"), ev("code_sent", "a"), ev("code_verified", "a"), ev("signed", "a"), ev("slack_updates"), ev("completed")], [sg("a", "Alex Tan", "alex@example.com")], "Founders Doc");
+  assert.deepEqual(rows.map((r) => r.label), ["SENT", "VIEWED", "VERIFIED", "SIGNED", "COMPLETED"]);
+  assert.equal(rows[0]!.text, "Sent for signature by Founders Doc");
+  assert.equal(rows[3]!.text, "Signed by Alex Tan (alex@example.com)");
+  assert.equal(rows[3]!.meta, "IP 198.51.100.4  ·  Chrome on iPhone");
+  assert.ok(rows.every((r) => !/gmail/.test(r.text)));
+  assert.equal(deviceOf("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36 Edg/159.0"), "Edge on Windows");
+  assert.equal(deviceOf(null), "");
 });
