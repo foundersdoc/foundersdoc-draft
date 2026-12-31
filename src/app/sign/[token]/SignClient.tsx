@@ -712,14 +712,11 @@ export default function SignClient({
           </div>
           <div className="fs-doc-actions">
             {done ? (
-              <>
-                <a className="fs-btn ghost" href={`${fileUrl(doc, true, true)}&doc=1`}>
-                  ⬇ Download {/certificate/i.test(d.title) ? "certificate" : "document"} only
-                </a>
-                <a className="fs-btn ghost" href={fileUrl(doc, true, true)}>
-                  ⬇ With audit trail
-                </a>
-              </>
+              /* 0470 (Rachel, 30 Dec: "All the docs must come with the cert"): one download, the signed copy with the
+                 FD Sign certificate at the back (no "document only" copy) */
+              <a className="fs-btn ghost" href={fileUrl(doc, true, true)}>
+                ⬇ Download the signed copy
+              </a>
             ) : (
               <a className="fs-btn ghost" href={fileUrl(doc, view.state === "signed", true)}>
                 ⬇ {view.state === "signed" ? "Download copy so far" : "Download to read"}

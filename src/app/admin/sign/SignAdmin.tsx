@@ -934,13 +934,9 @@ export default function SignAdmin({
                     <a className="dbtn" href={`/api/sign/file?e=${e.id}`} target="_blank" rel="noreferrer">
                       Original
                     </a>
-                    {e.status === "completed" && (
-                      <a className="dbtn gold" href={`/api/sign/file?e=${e.id}&signed=1&doc=1`} target="_blank" rel="noreferrer" title="The signed document on its own, without the audit trail page">
-                        Signed {/certificate/i.test(e.title) ? "certificate" : "document"} only
-                      </a>
-                    )}
-                    <a className="dbtn" href={`/api/sign/file?e=${e.id}&signed=1`} target="_blank" rel="noreferrer">
-                      {e.status === "completed" ? "With audit trail" : "PDF so far"}
+                    {/* 0470 (Rachel: "All the docs must come with the cert"): the signed copy always with its certificate */}
+                    <a className={`dbtn${e.status === "completed" ? " gold" : ""}`} href={`/api/sign/file?e=${e.id}&signed=1`} target="_blank" rel="noreferrer">
+                      {e.status === "completed" ? "Signed copy (with certificate)" : "PDF so far"}
                     </a>
                   </div>
                 </article>
