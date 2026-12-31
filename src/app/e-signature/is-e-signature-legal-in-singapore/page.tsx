@@ -4,6 +4,7 @@ import { SITE, SHARE_IMAGE } from "@/lib/seo";
 import { COMPARE_PATH, SIGN_LIVE } from "@/lib/products/compare";
 import { GUIDES, guidePath } from "@/lib/products/esign-guides";
 import { COUNTRY_LAWS } from "@/lib/products/esign-law-countries";
+import { COUNTRY_ALTS } from "@/lib/products/compare-countries";
 import { CHECKLIST, ETA_URL, EXCLUDED, FD_SIGN_RECORD, LAW, LAW_CHECKED, LAW_FAQS, LAW_PATH, RULES, TESTS } from "@/lib/products/esign-law";
 import { SplitHero, Disclaimer, Faqs, TemplateLd } from "../../templates/parts";
 import TemplateCta from "../../templates/TemplateCta";
@@ -139,6 +140,33 @@ export default function ESignLawPage() {
           </p>
         </section>
 
+        {/* 0478: every country page in one place, so readers (and Google) find them from the main law page */}
+        <section className="tpl-section" aria-labelledby="law-countries">
+          <h2 id="law-countries">E-signature law by country</h2>
+          <p style={{ marginBottom: 14 }}>Signing with someone outside Singapore? Here is what the law says where they are, read from each country&rsquo;s official text.</p>
+          <dl className="tpl-points">
+            {COUNTRY_LAWS.map((c) => (
+              <div key={c.key}>
+                <dt>
+                  <Link href={c.path}>{c.h1}</Link>
+                </dt>
+                <dd>
+                  {c.lead.split(". ")[0]}. Main law: {c.law.name}.
+                </dd>
+              </div>
+            ))}
+          </dl>
+          <p className="tpl-small">
+            Comparing e-signature tools?{" "}
+            {COUNTRY_ALTS.map((a, i) => (
+              <span key={a.key}>
+                {i > 0 && " · "}
+                <Link href={a.path}>DocuSign alternative {a.inCountry}</Link>
+              </span>
+            ))}
+          </p>
+        </section>
+
         <Faqs items={LAW_FAQS} />
 
         <section className="tpl-section" aria-labelledby="law-related">
@@ -147,11 +175,6 @@ export default function ESignLawPage() {
             <li>
               <Link href="/e-signature">FD Sign: e-signature for PDF and Word</Link> — how sending for signature works, step by step
             </li>
-            {COUNTRY_LAWS.map((c) => (
-              <li key={c.key}>
-                <Link href={c.path}>{c.h1}</Link>
-              </li>
-            ))}
             {GUIDES.map((g) => (
               <li key={g.slug}>
                 <Link href={guidePath(g)}>{g.h1}</Link>
@@ -159,6 +182,9 @@ export default function ESignLawPage() {
             ))}
             <li>
               <Link href={COMPARE_PATH}>Best DocuSign alternatives</Link> — DocuSign, Dropbox Sign, PandaDoc and FD Sign compared
+            </li>
+            <li>
+              <Link href="/e-signature/docusign-alternative-singapore">DocuSign alternative in Singapore</Link> — priced in Singapore dollars
             </li>
             <li>
               <Link href="/templates/nda/singapore">Free NDA template Singapore</Link> — draft it, then send it for signing
