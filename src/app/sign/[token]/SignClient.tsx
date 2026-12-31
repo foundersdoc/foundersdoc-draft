@@ -7,6 +7,7 @@ import type { SignView } from "@/lib/sign/service";
 import { TEXT_MAX, signerSize } from "@/lib/sign/fields";
 import { CHANNEL_TEXT, type CodeChannel } from "@/lib/sign/phone-format";
 import { closedWords } from "@/lib/sign/closed-page";
+import SetupAsk from "./SetupAsk";
 
 /* The signing screen: the document(s) with this signer's "Sign here" boxes on
    the signature lines. As on DocuSign (Rachel, 6 Nov: "I signed directly on the
@@ -924,6 +925,8 @@ export default function SignClient({
             <div className="fs-card done">
               <h2>✓ {approveOnly ? "Approved" : fillOnly ? "Done" : "Signed"}</h2>
               <p className="fs-small">{done ? "All parties have signed." : "Waiting for the other signers. You'll get the signed copy by email."}</p>
+              {/* 0481: Founders Doc's approver: who is the client, live updates, completion email */}
+              {view.setup && !done && <SetupAsk token={token} setup={view.setup} />}
             </div>
           )}
           {view.state === "expired" && (

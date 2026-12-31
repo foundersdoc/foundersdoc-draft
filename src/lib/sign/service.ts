@@ -16,6 +16,9 @@ import { statusMail, type StatusEvent } from "./controller";
 import { isHookConfigured, sendEmail } from "./notify";
 import { approversOf, approves, alsoSigns, approvesOnly, orderLine, parseOrder, type Order } from "./order";
 import { isReviewer, reviewDocs, type ReviewHolder } from "./esop-review";
+import { cleanSetup, completionMail, setupOf, type CompletionSetup } from "./completion";
+import { cleanDaily, dailyOf } from "./daily-update";
+import { fileNameOf } from "./filename";
 
 /**
  * FD Sign rules, in one place:
@@ -311,6 +314,8 @@ export interface SignView {
   approvesFor?: string | null;
   /** 0332: Founders Doc's approver only: each holder's Letter of Grant and certificates on the ESOP dashboard */
   review?: ReviewHolder[];
+  /** 0481: Founders Doc's approver, once approved: three questions (client, live updates, completion email) */
+  setup?: { people: Array<{ email: string; name: string }>; saved: CompletionSetup | null };
 }
 
 /** What a signing link shows. Null when the link is unknown. */
@@ -390,7 +395,57 @@ export async function viewForToken(store: SignStore, token: string, who: Who | n
     laterNote: voided || allSigned ? null : notes.join(" ") || null,
     /* 0332: the holders' documents, for Founders Doc's own approver only (never a client or a holder) */
     ...(approveOnly && isReviewer(first.email) && holderIds.length && store.kind !== "memory" ? { review: await reviewDocs(holderIds).catch(() => []) } : {}),
+    /* 0481: one request, approved by Founders Doc and still being signed: ask who the client is and who hears what */
+    ...(approveOnly && isReviewer(first.email) && live.length === 1 && live[0].status === "signed" && docs[0]?.status === "sent" ? { setup: await setupFor(store, live[0].envelope_id) } : {}),
   };
+}
+
+/** 0481: the people already on a request (signers, copies, key controllers) and the answers saved so far */
+async function setupFor(store: SignStore, envelopeId: string): Promise<NonNullable<SignView["setup"]>> {
+  const signers = await store.signers(envelopeId);
+  const seen = new Map<string, string>();
+  for (const s of signers) if (!isReviewer(s.email)) seen.set(s.email.toLowerCase(), s.name);
+  for (const v of await store.viewers(envelopeId)) if (!seen.has(v.email.toLowerCase())) seen.set(v.email.toLowerCase(), v.email);
+  for (const c of await store.controllers(envelopeId).catch(() => [] as string[])) if (!seen.has(c.toLowerCase())) seen.set(c.toLowerCase(), c);
+  return { people: [...seen].map(([email, name]) => ({ email, name })), saved: setupOf(await store.events(envelopeId)) };
+}
+
+/**
+ * 0481: Founders Doc's approver answers the three questions. Their own link is the key: it must be an approver's
+ * link, of someone on Founders Doc's approver list, who has approved, on a request still being signed.
+ * New addresses for live updates become key controllers (status email after each signature) and all live-update
+ * people get the daily update at the chosen time; completion-email people who are not signers get a copy line, so the
+ * end of signing sends them the completion email (with a private link to the signed copy) instead of the plain one.
+ */
+export async function saveSetup(store: SignStore, token: string, raw: { client?: unknown; live?: unknown; time?: unknown; to?: unknown }, who: Who): Promise<CompletionSetup> {
+  if (!isTokenShape(token)) throw new SignError("This link is not valid.", 404);
+  const mine = await store.signersByToken(hashToken(token));
+  if (mine.length !== 1) throw new SignError("This link is not valid.", 404);
+  const me = mine[0];
+  const env = await store.envelope(me.envelope_id);
+  const signers = await store.signers(me.envelope_id);
+  const o = await orderOf(store, me.envelope_id, signers.length);
+  if (!env || !isReviewer(me.email) || !approvesOnly(o, me.position) || me.status !== "signed") throw new SignError("Only Founders Doc's approver can answer these, once approved.", 403);
+  if (env.status !== "sent") throw new SignError("This request is no longer being signed.", 409);
+  const u = cleanSetup(raw);
+  if (typeof u === "string") throw new SignError(u, 400);
+  const signerEmails = new Set(signers.map((s) => s.email.toLowerCase()));
+  const controllers = (await store.controllers(env.id).catch(() => [] as string[])).map((e) => e.toLowerCase());
+  const newControllers = u.live.filter((e) => !signerEmails.has(e) && !controllers.includes(e));
+  if (newControllers.length) await store.addControllers(env.id, newControllers);
+  const viewers = (await store.viewers(env.id)).map((v) => v.email.toLowerCase());
+  const newCopies = u.to.filter((e) => !signerEmails.has(e) && !viewers.includes(e));
+  if (newCopies.length) await store.addViewers(env.id, newCopies);
+  if (u.live.length) {
+    const people = [...signerEmails, ...viewers, ...newCopies, ...controllers, ...newControllers];
+    const before = dailyOf(await store.events(env.id));
+    const d = cleanDaily({ to: u.live, time: u.time, title: before?.title ?? env.title }, people);
+    if (typeof d === "string") throw new SignError(d, 400);
+    if (before?.links) d.links = Object.fromEntries(Object.entries(before.links).filter(([e]) => d.to.includes(e)));
+    await store.addEvent({ envelope_id: env.id, signer_id: null, event: "daily_update", ip: null, user_agent: null, detail: JSON.stringify(d) });
+  }
+  await store.addEvent({ envelope_id: env.id, signer_id: me.id, event: "completion_setup", ip: who.ip, user_agent: who.ua, detail: JSON.stringify(u) });
+  return u;
 }
 
 /** 0320 (Rachel: "for approved I don't think need code. Only signing individuals"): a link whose people only approve
@@ -593,12 +648,32 @@ async function complete(store: SignStore, envelopeId: string, origin: string, wh
   /* 0257: the signed copy of an option certificate carries the vesting's own subject line */
   const signedSubject = sender ? null : await certificateSubject([env], "signed");
   const titled = signedSubject ? { subject: signedSubject } : {};
+  /* 0481: the completion email chosen by Founders Doc's approver, in place of the plain one for those people */
+  const setup = setupOf(await store.events(envelopeId));
+  const special = new Set(setup?.to ?? []);
+  const ord = setup ? await orderOf(store, envelopeId, all.length) : null;
+  const finished = (await store.envelope(envelopeId))?.completed_at ?? new Date().toISOString();
+  const completion = async (to: string, name: string, link: string) => {
+    const m = completionMail({
+      title: env.title,
+      client: setup!.client,
+      name,
+      completedAt: finished,
+      people: [...all].sort((a, b) => a.position - b.position).map((x) => ({ name: x.name, role: x.role, signedAt: x.signed_at, does: approvesOnly(ord!, x.position) ? ("approve" as const) : fillsOnly(ord!, x) ? ("fill" as const) : ("sign" as const) })),
+      link,
+      fileName: fileNameOf(env.file_name, env.title),
+    });
+    const ok = await sendEmail({ kind: "completion", to, name, subject: m.subject, html: m.html, text: m.text, link }).catch(() => false);
+    await store.addEvent({ envelope_id: envelopeId, signer_id: null, event: ok ? "completion_sent" : "completion_failed", ip: null, user_agent: null, detail: to });
+    return ok;
+  };
   for (const s of all) {
     let token = current.token;
     if (!current.ids.has(s.id)) {
       token = newToken();
       await store.updateSigner(s.id, { token_hash: hashToken(token) });
     }
+    if (setup && special.has(s.email.toLowerCase()) && (await completion(s.email, s.name, linkFor(origin, token)))) continue;
     await notify({ kind: "completed", to: s.email, name: s.name, role: s.role, link: linkFor(origin, token), documents: [env.title], message: null, ...(sender ? { sender } : {}), ...titled });
   }
   /* own request: the sender gets it too when they were not a signer (their copy is in My documents) */
@@ -610,6 +685,11 @@ async function complete(store: SignStore, envelopeId: string, origin: string, wh
     if (v.sent_at) continue;
     const token = newToken();
     await store.setViewerToken(v.id, hashToken(token));
+    const viewerLink = `${origin}/api/sign/file?e=${envelopeId}&t=${token}&signed=1&doc=1&download=1`;
+    if (setup && special.has(v.email.toLowerCase()) && (await completion(v.email, "", viewerLink))) {
+      await store.addEvent({ envelope_id: envelopeId, signer_id: null, event: "copy_sent", ip: null, user_agent: null, detail: v.email });
+      continue;
+    }
     await notify({
       kind: "completed",
       to: v.email,
