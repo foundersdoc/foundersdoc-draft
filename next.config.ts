@@ -127,7 +127,31 @@ const OLD_SITE = [
 /* 0340: www.foundersdoc.com showed the same pages as foundersdoc.com (Google listed both); one address only */
 const WWW = { source: "/:path*", has: [{ type: "host" as const, value: "www.foundersdoc.com" }], destination: "https://foundersdoc.com/:path*", permanent: true };
 
+/**
+ * 0462 (Rachel: "Make sure that the data security / encryption is strong"): browser security headers on every
+ * page and API. Chosen so nothing that works today stops working: no page of ours is shown inside another
+ * website, nothing uses the camera, microphone or location, and HTTPS is already forced. A Content Security
+ * Policy is left for later, because it needs every outside script (payments, fonts, analytics) listed first.
+ */
+const SECURITY_HEADERS = [
+  /* browsers always use HTTPS for foundersdoc.com (this domain only, not its subdomains) */
+  { key: "Strict-Transport-Security", value: "max-age=63072000" },
+  /* no other website can show our pages in a frame (stops click-jacking); our own pages still can */
+  { key: "X-Frame-Options", value: "SAMEORIGIN" },
+  /* files are only ever treated as the type we send them as */
+  { key: "X-Content-Type-Options", value: "nosniff" },
+  /* other websites see only "foundersdoc.com", never the full address (which can carry a signing link) */
+  { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+  /* features we never use are switched off */
+  { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), usb=()" },
+];
+
 const nextConfig: NextConfig = {
+  async headers() {
+    return [{ source: "/:path*", headers: SECURITY_HEADERS }];
+  },
+  /* Next.js no longer says which framework the site runs on */
+  poweredByHeader: false,
   /* 0397: the built-in Letter of Engagement is no longer in public/ (it opened at /sign/forms/…). The routes that
      show or sign it read it from private/sign-forms, so it ships with them and nowhere else. */
   outputFileTracingIncludes: {
