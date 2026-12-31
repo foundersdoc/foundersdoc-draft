@@ -231,13 +231,13 @@ export const COUNTRY_ALTS: CountryAlt[] = [
     inCountry: "in Australia",
     title: "Best DocuSign Alternative in Australia (2026) | FD Sign",
     description:
-      "A DocuSign alternative for Australian teams: DocuSign (from AU$15 a month), Dropbox Sign (HelloSign), PandaDoc and FD Sign compared on price, limits and the law.",
+      "A DocuSign alternative for Australian teams: DocuSign (from AU$16 a month), Dropbox Sign (HelloSign), PandaDoc and FD Sign compared on price, limits and the law.",
     h1: "The best DocuSign alternative in Australia",
     lead:
-      `Looking for a DocuSign alternative in Australia? DocuSign's Australian plans start at AU$15 a month and count envelopes; Dropbox Sign (formerly HelloSign) and PandaDoc are priced per user or per seat. ${FD_LINE} Here is how they compare.`,
+      `Looking for a DocuSign alternative in Australia? DocuSign's Australian plans start at AU$16 a month and count envelopes; Dropbox Sign (formerly HelloSign) and PandaDoc are priced per user or per seat. ${FD_LINE} Here is how they compare.`,
     docusign: {
-      entry: "AU$15 a month (Personal, AU$180 billed annually)",
-      team: "AU$37–59 a user a month (Standard, Business Pro, billed annually)",
+      entry: "AU$16 a month (Personal, AU$192 billed annually)",
+      team: "AU$44–66 a user a month (Standard, Business Pro, billed annually)",
       pricingUrl: "https://ecom.docusign.com/en-AU/plans-and-pricing/esignature",
       note: "from DocuSign's Australian pricing page, in Australian dollars",
     },
@@ -258,7 +258,7 @@ export const COUNTRY_ALTS: CountryAlt[] = [
       },
       {
         q: "How much does DocuSign cost in Australia?",
-        a: "DocuSign's Australian pricing page lists Personal at AU$15 a month (AU$180 billed annually, 5 envelopes a month), Standard at AU$37 and Business Pro at AU$59 a user a month billed annually (100 envelopes a user a year), as read on 31 Dec 2026.",
+        a: "DocuSign's Australian pricing page lists Personal at AU$16 a month (AU$192 billed annually, 5 envelopes a month), Standard at AU$44 and Business Pro at AU$66 a user a month billed annually (100 envelopes a user a year), as read on 31 Dec 2026.",
       },
       {
         q: "Can an Australian company sign a deed with an e-signature tool?",
