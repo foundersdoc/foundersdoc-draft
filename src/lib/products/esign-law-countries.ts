@@ -8,12 +8,15 @@ import { LAW_PATH } from "./esign-law";
  *   - Say what the law says, never that FD Sign meets a legal test: that depends on the document and the signer.
  *   - Where a point varies by state (US, Australia) or is outside the source (UK wills, registered land), say so.
  *   - Hong Kong is added only once Schedule 1 of Cap. 553 has been read on e-Legislation.
+ * 0475 (31 Dec 2026; Rachel: "Do Australia UK and SG and MY and HK"): Malaysia, read that day from the text named in `sources`.
  */
 
 export const COUNTRY_LAW_CHECKED = "28 December 2026";
 
 export type CountryLaw = {
-  key: "uk" | "us" | "australia";
+  key: "uk" | "us" | "australia" | "malaysia";
+  /** 0475: the day this country was read, when later than COUNTRY_LAW_CHECKED. */
+  checked?: string;
   path: string;
   country: string;
   /** "Singapore law" style kicker after "FD Sign · ". */
@@ -338,6 +341,84 @@ export const COUNTRY_LAWS: CountryLaw[] = [
       { label: "Electronic Transactions Act 1999, ss 8 and 10 (compilation of 5 Dec 2025)", url: "https://www.legislation.gov.au/C2004A00553/latest/text" },
       { label: "Corporations Amendment (Meetings and Documents) Act 2022 (No. 9, 2022)", url: "https://www.legislation.gov.au/C2022A00009/asmade/text" },
       { label: "Attorney-General's Department: electronic signatures", url: "https://www.ag.gov.au/node/6624" },
+    ],
+  },  {
+    key: "malaysia",
+    checked: "31 December 2026",
+    path: "/e-signature/is-e-signature-legal-in-malaysia",
+    country: "Malaysia",
+    kicker: "Malaysian law",
+    title: "Is E-Signature Legal in Malaysia? Yes, Here's the Law",
+    description:
+      "Yes, for most commercial contracts. What the Electronic Commerce Act 2006 says, the 4 documents it excludes, seals and witnesses, and how to sign safely.",
+    h1: "Is e-signature legal in Malaysia?",
+    lead:
+      "Yes, for most commercial contracts. Under the Electronic Commerce Act 2006, information is not denied legal effect just because it is electronic, and an electronic signature meets a legal need for a signature if it identifies the signer, shows their approval and is reliable enough for the purpose. Powers of attorney, wills, trusts and negotiable instruments are outside the Act.",
+    law: { name: "Electronic Commerce Act 2006 (Act 658)", url: "https://www.wipo.int/wipolex/en/text/496696", readOn: "WIPO Lex (text of Act 658)" },
+    rulesTitle: "What the law says",
+    rules: [
+      { label: "Electronic is not a reason to refuse", text: "Information shall not be denied legal effect, validity or enforceability because it is wholly or partly in electronic form.", ref: "Electronic Commerce Act 2006, s 6" },
+      { label: "Contracts can be made electronically", text: "A contract is not denied validity because an electronic message was used to form it.", ref: "s 7(2)" },
+      { label: "E-signatures can be signatures", text: "Where a law requires a signature, an electronic signature meets it if it passes the tests below.", ref: "s 9" },
+      { label: "No one is forced to go electronic", text: "Nobody has to use or accept an electronic message unless they consent. Consent can be inferred from conduct.", ref: "s 3" },
+    ],
+    testsTitle: "When an e-signature counts as a signature",
+    testsIntro: "Section 9 of the Electronic Commerce Act sets three tests. The Act defines an electronic signature broadly: any symbol or combination created in electronic form and adopted by a person as a signature.",
+    tests: [
+      { label: "1. Linked to the document", text: "The signature is attached to or logically associated with the electronic message." },
+      { label: "2. Who and why", text: "It adequately identifies the person and adequately indicates their approval of the information it relates to." },
+      {
+        label: "3. Reliable enough",
+        text: "It is as reliable as appropriate for the purpose and circumstances. Section 9(2) treats it as reliable if the means of signing is linked to and controlled by the signer only, and any later change to the signature or the document can be detected.",
+      },
+    ],
+    excludedTitle: "Documents the Act does not cover",
+    excludedIntro: "The Schedule to the Act lists four documents it does not apply to. They need the traditional form:",
+    excluded: [
+      "Powers of attorney.",
+      "The creation of wills and codicils.",
+      "The creation of trusts.",
+      "Negotiable instruments, such as cheques and bills of exchange.",
+    ],
+    excludedNote:
+      "The Act applies to commercial transactions (including those of the Federal and State Governments). Notices of default, demand, show cause or repossession, and court documents such as originating process, pleadings and affidavits cannot be served electronically under it (s 16(2)).",
+    notes: [
+      {
+        id: "law-seal-witness",
+        title: "Seals and witnesses",
+        text: "Where a law requires a seal, the Act accepts a digital signature under the Digital Signature Act 1997 (s 10). Where a law requires a witness, the witness can sign electronically with a signature that meets the section 9 tests (s 11). The Digital Signature Act 1997 continues to apply to digital signatures backed by a licensed certification authority (s 9(3)).",
+      },
+    ],
+    checklistFirst: "Check the document is not a power of attorney, a will or codicil, a trust or a negotiable instrument, does not need a seal, and that the other side agrees to sign electronically.",
+    faqs: [
+      {
+        q: "Is an e-signature legally binding in Malaysia?",
+        a: "For most commercial contracts, yes. Section 9 of the Electronic Commerce Act 2006 says an electronic signature meets a legal requirement for a signature if it is linked to the document, identifies the signer and shows their approval, and is as reliable as appropriate. Section 7(2) says a contract is not invalid because it was formed electronically.",
+      },
+      {
+        q: "Which documents can't be signed electronically in Malaysia?",
+        a: "The Act does not apply to powers of attorney, the creation of wills and codicils, the creation of trusts, or negotiable instruments. These need the traditional form. Any document where another law asks for a particular form also needs that form.",
+      },
+      {
+        q: "What is the difference between an electronic and a digital signature in Malaysia?",
+        a: "An electronic signature is any symbol or mark in electronic form adopted as a signature, such as a typed name or a drawn signature, and is covered by the Electronic Commerce Act 2006. A digital signature uses a certificate from a licensed certification authority under the Digital Signature Act 1997. Where a law requires a seal, the Act accepts a digital signature.",
+      },
+      {
+        q: "Does the other party have to agree to e-signing?",
+        a: "Yes. Under section 3, nobody has to use or accept an electronic message unless they consent, but consent can be inferred from their conduct, for example by opening the link and signing.",
+      },
+      {
+        q: "Can a witness sign electronically in Malaysia?",
+        a: "Yes, where the Act applies. Section 11 says a requirement for a witness is met by the witness's electronic signature, if it meets the section 9 tests.",
+      },
+      {
+        q: "Does FD Sign work for Malaysian contracts?",
+        a: "FD Sign records what shows who signed and that they meant to: each signer opens a private link, confirms a code sent to their email, agrees to sign electronically, and every step is logged in an audit trail attached to the signed PDF. Whether a document can be e-signed still depends on the document, so check the list above first.",
+      },
+    ],
+    templates: [{ href: "/templates/nda/malaysia", label: "NDA template Malaysia", text: "draft it, then send it for signing" }],
+    sources: [
+      { label: "Electronic Commerce Act 2006 (Act 658), ss 2, 3, 6, 7, 9, 10, 11, 16 and the Schedule (WIPO Lex)", url: "https://www.wipo.int/wipolex/en/text/496696" },
     ],
   },
 ];

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { SITE, SHARE_IMAGE } from "@/lib/seo";
 import { COMPARE_PATH, SIGN_LIVE } from "@/lib/products/compare";
+import { COUNTRY_ALTS } from "@/lib/products/compare-countries";
 import { GUIDES, guidePath } from "@/lib/products/esign-guides";
 import { CHECKLIST, FD_SIGN_RECORD } from "@/lib/products/esign-law";
 import { COUNTRY_LAW_CHECKED, LAW_PAGES, type CountryLaw } from "@/lib/products/esign-law-countries";
@@ -9,7 +10,7 @@ import { SplitHero, Disclaimer, Faqs, TemplateLd } from "../templates/parts";
 import TemplateCta from "../templates/TemplateCta";
 import "../templates/templates.css";
 
-/** 0444: "Is e-signature legal in…?" for the UK, the US and Australia, laid out like the Singapore page. */
+/** 0444: "Is e-signature legal in…?" for each country (UK, US, Australia; 0475: Malaysia), laid out like the Singapore page. */
 
 export function countryLawMetadata(c: CountryLaw): Metadata {
   const url = `${SITE}${c.path}`;
@@ -57,7 +58,7 @@ export default function CountryLawPage({ c }: { c: CountryLaw }) {
                 <a href={c.law.url} rel="noopener" target="_blank">
                   {c.law.name}
                 </a>{" "}
-                and the sources below, as read on {c.law.readOn}, {COUNTRY_LAW_CHECKED}
+                and the sources below, as read on {c.law.readOn}, {c.checked ?? COUNTRY_LAW_CHECKED}
               </span>
             </>
           }
@@ -145,7 +146,7 @@ export default function CountryLawPage({ c }: { c: CountryLaw }) {
               </li>
             ))}
           </ul>
-          <p className="tpl-small">Read on {COUNTRY_LAW_CHECKED}. Laws change: check the current text, or ask a lawyer, before relying on it for an important document.</p>
+          <p className="tpl-small">Read on {c.checked ?? COUNTRY_LAW_CHECKED}. Laws change: check the current text, or ask a lawyer, before relying on it for an important document.</p>
         </section>
 
         <section className="tpl-section" aria-labelledby="law-related">
@@ -167,6 +168,12 @@ export default function CountryLawPage({ c }: { c: CountryLaw }) {
             <li>
               <Link href={COMPARE_PATH}>Best DocuSign alternatives</Link> — DocuSign, Dropbox Sign, PandaDoc and FD Sign compared
             </li>
+            {/* 0476: the same country's "DocuSign alternative" page */}
+            {COUNTRY_ALTS.filter((a) => a.key === c.key).map((a) => (
+              <li key={a.key}>
+                <Link href={a.path}>DocuSign alternative {a.inCountry}</Link> — prices for {a.country.replace(/^the /, "")} compared
+              </li>
+            ))}
             {c.templates.map((t) => (
               <li key={t.href}>
                 <Link href={t.href}>{t.label}</Link> — {t.text}
