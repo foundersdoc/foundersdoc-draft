@@ -528,14 +528,44 @@ body:has(.fdsign:not(.fs-adm)) .strip-warn {
 .fs-lk-notme { background: none; border: 0; padding: 0; font: inherit; color: inherit; text-decoration: underline; cursor: pointer; }
 .fs-lk-doc + .fs-lk-h2 { margin-top: 24px; }
 
-/* 0481: Founders Doc's approver: client, live updates, completion email */
-.fs-setup { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--fs-line); text-align: left; }
-.fs-setup h3 { font-size: 15px; margin: 0 0 12px; }
-.fs-setup-q { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }
-.fs-setup-q > b { font-size: 13.5px; }
-.fs-setup-q > small { color: var(--grey-5); font-size: 12px; line-height: 1.45; }
-.fs-setup-q input:not([type="checkbox"]), .fs-setup-q select { width: 100%; height: 38px; border: 1px solid var(--fs-line); border-radius: 8px; padding: 0 10px; font: inherit; font-size: 13px; background: var(--fs-card); color: var(--black); }
-.fs-setup-q input:focus, .fs-setup-q select:focus { outline: none; border-color: var(--gold); box-shadow: 0 0 0 3px var(--fs-ring); }
-.fs-setup-list { display: flex; flex-direction: column; gap: 6px; }
-.fs-setup-list label { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; }
-.fs-setup-list small { color: var(--grey-5); }
+/* 0481: Founders Doc's approver: an optional step (client, live updates, completion email) */
+.fdsign .fs-opt { display: flex; align-items: center; gap: 12px; width: 100%; margin-top: 16px; padding: 12px 14px; border-radius: 14px; border: 1px dashed color-mix(in srgb, var(--gold) 55%, var(--fs-line)); background: color-mix(in srgb, var(--gold) 6%, var(--fs-card)); text-align: left; color: var(--black); transition: background .15s, border-color .15s; }
+.fdsign .fs-opt:hover { background: color-mix(in srgb, var(--gold) 12%, var(--fs-card)); border-color: var(--gold); }
+.fdsign .fs-opt.set { border-style: solid; }
+.fs-opt-ic { flex: 0 0 30px; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: var(--gold); color: #141416; font-size: 13px; font-weight: 700; }
+.fs-opt-tx { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.fs-opt-tx b { font-size: 13.5px; font-weight: 600; }
+.fs-opt-tx small { font-size: 12px; color: var(--grey-5); line-height: 1.4; overflow: hidden; text-overflow: ellipsis; }
+.fs-opt-go { flex: 0 0 auto; font-size: 12.5px; font-weight: 600; color: var(--gold-deep, #8a6410); }
+.fs-opt-panel { margin-top: 16px; border: 1px solid var(--fs-line); border-radius: 16px; background: var(--fs-card); text-align: left; overflow: hidden; box-shadow: 0 8px 24px rgba(20, 20, 22, 0.06); }
+.fs-opt-head { display: flex; align-items: center; justify-content: space-between; padding: 14px 16px; border-bottom: 1px solid var(--fs-line); }
+.fs-opt-head > div { display: flex; align-items: center; gap: 8px; }
+.fs-opt-head b { font-size: 14px; font-weight: 600; color: var(--black); }
+.fs-tag { font-size: 10.5px; font-weight: 600; letter-spacing: .04em; padding: 2px 8px; border-radius: 999px; background: color-mix(in srgb, var(--black) 7%, transparent); color: var(--grey-5); }
+.fdsign .fs-x { border: 0; background: none; font-size: 20px; line-height: 1; color: var(--grey-5); padding: 2px 4px; }
+.fdsign .fs-x:hover { color: var(--black); }
+.fs-opt-row { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--fs-line); }
+.fs-opt-row.col { flex-direction: column; align-items: stretch; gap: 9px; }
+.fs-opt-lbl { flex: 0 0 auto; font-size: 12.5px; font-weight: 600; color: var(--black); display: flex; flex-direction: column; gap: 2px; }
+.fs-opt-row:not(.col) .fs-opt-lbl { width: 78px; }
+.fs-opt-lbl small { font-size: 11.5px; font-weight: 400; color: var(--grey-5); line-height: 1.5; }
+.fdsign .fs-line-in { flex: 1 1 auto; min-width: 0; height: 34px; border: 0; border-bottom: 1px solid transparent; background: none; font: inherit; font-size: 13.5px; color: var(--black); padding: 0; margin: 0; text-transform: none; letter-spacing: normal; }
+.fdsign .fs-line-in:focus { outline: none; border-bottom-color: var(--gold); }
+.fdsign .fs-line-in::placeholder, .fdsign .fs-chip-in::placeholder { color: var(--grey-5); opacity: .7; text-transform: none; letter-spacing: normal; }
+.fdsign select.fs-inline-sel { height: auto; width: auto; appearance: auto; border: 0; background: none; font: inherit; font-size: 11.5px; font-weight: 600; color: var(--black); padding: 0 2px; margin: 0; text-decoration: underline dotted; text-underline-offset: 3px; cursor: pointer; }
+.fs-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.fdsign .fs-chip { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 11px 0 3px; border-radius: 999px; border: 1px solid var(--fs-line); background: var(--fs-card); font-size: 12.5px; font-weight: 500; color: var(--black); transition: all .15s; max-width: 100%; }
+.fdsign .fs-chip:hover:not(:disabled) { border-color: var(--gold); }
+.fdsign .fs-chip:disabled { opacity: .4; cursor: default; }
+.fs-chip .av { flex: 0 0 24px; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-size: 10px; font-weight: 700; background: color-mix(in srgb, var(--black) 7%, transparent); }
+.fs-chip .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fdsign .fs-chip.on { background: var(--black); border-color: var(--black); color: var(--fs-card); }
+.fs-chip.on .av { background: var(--gold); color: #141416; }
+.fdsign .fs-chip.add { padding: 0 12px; border-style: dashed; color: var(--grey-5); }
+.fdsign .fs-chip-in { height: 30px; width: 190px; max-width: 100%; border: 1px solid var(--gold); border-radius: 999px; padding: 0 12px; font: inherit; font-size: 12.5px; background: var(--fs-card); color: var(--black); margin: 0; text-transform: none; letter-spacing: normal; }
+.fdsign .fs-chip-in:focus { outline: none; box-shadow: 0 0 0 3px var(--fs-ring); }
+.fs-opt-panel .fs-err { margin: 12px 16px 0; }
+.fs-opt-foot { display: flex; align-items: center; justify-content: flex-end; gap: 14px; padding: 12px 16px; }
+.fdsign button.fs-save { height: 36px; padding: 0 20px; border-radius: 10px; background: var(--black); border-color: var(--black); color: var(--fs-card); }
+.fdsign button.fs-save:hover:not(:disabled) { border-color: var(--black); opacity: .9; }
+.fdsign button.fs-save:disabled { opacity: .35; cursor: default; }
