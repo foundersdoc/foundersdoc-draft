@@ -15,7 +15,8 @@ import { ENVELOPE_TEXT, FREE_SIGN, FREE_SIGN_DAYS, signPriceRows, signPricingOn 
  *     pricing page says so. No logos; the note at the end says the names are only used to compare.
  *   - FD Sign's own column follows lib/billing/sign-plans.ts (FD_SIGN_PRICING=on at build time).
  */
-export const PRICES_CHECKED = "12 Nov 2026";
+/* 0476: DocuSign (US), Dropbox Sign and PandaDoc re-read on 31 Dec 2026: same prices and limits as 12 Nov */
+export const PRICES_CHECKED = "31 Dec 2026";
 
 const LIVE = signPricingOn();
 const US = signPriceRows(LIVE);
@@ -182,6 +183,11 @@ export const FAQS: Faq[] = [
 export const RELATED: { href: string; title: string; text: string }[] = [
   { href: "/e-signature", title: "FD Sign: e-signature for PDF and Word", text: "how sending for signature works, step by step" },
   { href: "/e-signature/is-e-signature-legal-in-singapore", title: "Is e-signature legal in Singapore?", text: "what the Electronic Transactions Act says, and what still needs wet ink" },
+  { href: "/e-signature/docusign-alternative-singapore", title: "DocuSign alternative in Singapore", text: "priced in Singapore dollars, per envelope" },
+  { href: "/e-signature/docusign-alternative-malaysia", title: "DocuSign alternative in Malaysia", text: "with what the Electronic Commerce Act says" },
+  { href: "/e-signature/docusign-alternative-hong-kong", title: "DocuSign alternative in Hong Kong", text: "for Hong Kong teams" },
+  { href: "/e-signature/docusign-alternative-uk", title: "DocuSign alternative in the UK", text: "with DocuSign's UK prices in pounds" },
+  { href: "/e-signature/docusign-alternative-australia", title: "DocuSign alternative in Australia", text: "with DocuSign's prices in Australian dollars" },
   { href: "/e-signature/how-to-sign-a-pdf-online", title: "How to sign a PDF online", text: "each step, with the real screens" },
   { href: "/e-signature/electronic-signature-vs-digital-signature", title: "Electronic signature vs digital signature", text: "what each one is, and which you need" },
   { href: "/templates/nda/singapore", title: "Free NDA template Singapore", text: "the agreement most often signed first" },

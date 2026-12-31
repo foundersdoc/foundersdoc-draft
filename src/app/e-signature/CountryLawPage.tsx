@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { SITE, SHARE_IMAGE } from "@/lib/seo";
 import { COMPARE_PATH, SIGN_LIVE } from "@/lib/products/compare";
+import { COUNTRY_ALTS } from "@/lib/products/compare-countries";
 import { GUIDES, guidePath } from "@/lib/products/esign-guides";
 import { CHECKLIST, FD_SIGN_RECORD } from "@/lib/products/esign-law";
 import { COUNTRY_LAW_CHECKED, LAW_PAGES, type CountryLaw } from "@/lib/products/esign-law-countries";
@@ -167,6 +168,12 @@ export default function CountryLawPage({ c }: { c: CountryLaw }) {
             <li>
               <Link href={COMPARE_PATH}>Best DocuSign alternatives</Link> — DocuSign, Dropbox Sign, PandaDoc and FD Sign compared
             </li>
+            {/* 0476: the same country's "DocuSign alternative" page */}
+            {COUNTRY_ALTS.filter((a) => a.key === c.key).map((a) => (
+              <li key={a.key}>
+                <Link href={a.path}>DocuSign alternative {a.inCountry}</Link> — prices for {a.country.replace(/^the /, "")} compared
+              </li>
+            ))}
             {c.templates.map((t) => (
               <li key={t.href}>
                 <Link href={t.href}>{t.label}</Link> — {t.text}
