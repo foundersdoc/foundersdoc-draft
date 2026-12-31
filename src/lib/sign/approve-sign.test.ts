@@ -124,3 +124,29 @@ test("only approvers skip the 6-digit code (Rachel): everyone who signs or fills
     delete process.env.SIGN_HOOK_URL;
   }
 });
+
+test("0480: the owner's request page says Approved / Filled in, not Signed, for approvers and fillers", async () => {
+  const { docRow } = await import("./mine");
+  const people = ["A", "Lin", "C", "D", "Legal", "Nathan", "FD"].map((name, i) => ({
+    id: `s${i + 1}`, envelope_id: "e1", name, email: `${name.toLowerCase()}@example.test`, role: "", position: i + 1, status: "signed" as const,
+    signed_at: "2026-12-31T02:00:00Z", viewed_at: null, invited_at: null,
+  }));
+  const env = { id: "e1", title: "TEST", status: "completed", folder_id: null, page_count: 1, created_at: "2026-12-31T01:00:00Z", completed_at: "2026-12-31T03:00:00Z", signers: people } as never;
+  const row = docRow(env, "a@example.test", order);
+  const does = Object.fromEntries(row.signers.map((s) => [s.name, s.does]));
+  assert.equal(does.Legal, "approve", "approves only");
+  assert.equal(does.Nathan, "sign", "approves and also signs: shown as signing");
+  assert.equal(does.FD, "fill", "fills in only");
+  assert.equal(does.Lin, "sign");
+  assert.deepEqual(new Set(docRow(env, "a@example.test").signers.map((s) => s.does)), new Set(["sign"]), "no order known: everyone signs, as before");
+});
+
+test("0480: a key controller can be added while signing: one address, not a signer, not twice, at most 10", async () => {
+  const { cleanController } = await import("./controller");
+  assert.deepEqual(cleanController("  Sec@Example.TEST ", [], ["a@example.test"]), { email: "sec@example.test" });
+  assert.equal(typeof cleanController("not an email", [], []), "string");
+  assert.equal(typeof cleanController("a, b@example.test", [], []), "string");
+  assert.match(cleanController("sec@example.test", ["SEC@example.test"], []) as string, /already get/);
+  assert.match(cleanController("a@example.test", [], ["A@example.test"]) as string, /already signing/);
+  assert.match(cleanController("new@example.test", Array.from({ length: 10 }, (_, i) => `c${i}@example.test`), []) as string, /at most 10/);
+});

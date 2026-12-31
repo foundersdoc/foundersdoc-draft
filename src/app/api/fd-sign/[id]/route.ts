@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { discardDraft, remind, sendDraft, voidEnvelope } from "@/lib/sign/service";
 import { allowance, blockReason } from "@/lib/sign/allowance";
 import { docEvents, docRow } from "@/lib/sign/mine";
+import { parseOrder } from "@/lib/sign/order";
+import { cleanController } from "@/lib/sign/controller";
 import { who } from "@/lib/sign/http";
 import { ctx, fail, UUID } from "../common";
 import { cleanChannel, setWatchChannel, watchChannel } from "@/lib/sign/watch";
@@ -40,10 +42,15 @@ export async function GET(_req: NextRequest, { params }: Params) {
   try {
     const env = (await c.store.envelope(id))!;
     const signers = await c.store.signers(id);
-    const [events, viewers, folders, slackChannel, raw] = await Promise.all([docEvents(c.store, id, signers), c.store.viewers(id), c.store.folders(c.me.id), watchChannel(c.store, id), c.store.events(id)]);
+    const [events, viewers, folders, slackChannel, raw, controllers] = await Promise.all([docEvents(c.store, id, signers), c.store.viewers(id), c.store.folders(c.me.id), watchChannel(c.store, id), c.store.events(id), c.store.controllers(id).catch(() => [] as string[])]);
     return NextResponse.json({
-      doc: { ...docRow({ ...env, folder_id: c.folderId, signers }, c.me.email), message: env.message, sha256: env.original_sha256 },
+      doc: {
+        /* 0480: the signing order, so approvers and fillers show "Approved" / "Filled in", not "Signed" */
+        ...docRow({ ...env, folder_id: c.folderId, signers }, c.me.email, parseOrder(raw.filter((e) => e.event === "order").pop()?.detail, signers.length)),
+        message: env.message, sha256: env.original_sha256 },
       copies: viewers.map((v) => ({ email: v.email, sentAt: v.sent_at })),
+      /* 0480: key controllers (a status email after each signature); more can be added while it is being signed */
+      controllers,
       events,
       folders,
       slackChannel,
@@ -59,7 +66,7 @@ export async function POST(req: NextRequest, { params }: Params) {
   const { id } = await params;
   const c = await own(id);
   if (c instanceof NextResponse) return c;
-  const body = (await req.json().catch(() => ({}))) as { action?: unknown; folderId?: unknown; channel?: unknown; to?: unknown; time?: unknown; title?: unknown; off?: unknown; links?: unknown; dropLinks?: unknown };
+  const body = (await req.json().catch(() => ({}))) as { action?: unknown; email?: unknown; folderId?: unknown; channel?: unknown; to?: unknown; time?: unknown; title?: unknown; off?: unknown; links?: unknown; dropLinks?: unknown };
   try {
     if (body.action === "remind") {
       const r = await remind(c.store, c.me.id, id, req.nextUrl.origin, who(req));
@@ -86,6 +93,17 @@ export async function POST(req: NextRequest, { params }: Params) {
       if (ch === "bad") return NextResponse.json({ error: "Paste the Slack channel ID (it starts with C, e.g. C0123ABCD45)." }, { status: 400 });
       await setWatchChannel(c.store, id, ch);
       return NextResponse.json({ ok: true, channel: ch });
+    }
+    /* 0480: add a key controller to a request still being signed (status emails from the next signature on) */
+    if (body.action === "controller") {
+      const env = await c.store.envelope(id);
+      if (!env || env.status !== "sent") return NextResponse.json({ error: "Only a request still being signed can get a new key controller." }, { status: 409 });
+      const already = await c.store.controllers(id).catch(() => [] as string[]);
+      const r = cleanController(body.email, already, (await c.store.signers(id)).map((s) => s.email));
+      if (typeof r === "string") return NextResponse.json({ error: r }, { status: 400 });
+      await c.store.addControllers(id, [r.email]);
+      await c.store.addEvent({ envelope_id: id, signer_id: null, event: "controller_added", ip: null, user_agent: null, detail: r.email });
+      return NextResponse.json({ ok: true, controllers: [...already, r.email] });
     }
     /* 0459: the daily signing update (to people already on the request only) */
     if (body.action === "daily") {

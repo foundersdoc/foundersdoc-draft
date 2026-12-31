@@ -7,12 +7,17 @@ import PdfPages from "../sign/PdfPages";
 import type { DocEvent, DocRow } from "@/lib/sign/mine";
 import { Av, BuyEnvelopes, day, dayTime, Head, Ic, Pill, Side, signNow, time, useList, when, type View } from "./ui";
 
+/** 0480: the word for a finished step: an approver approved, a filler filled in, everyone else signed */
+const doneWord = (does?: "sign" | "approve" | "fill") => (does === "approve" ? "Approved" : does === "fill" ? "Filled in" : "Signed");
+
 /* One request: where it is (each person's progress), what happened (activity),
    and what I can do (remind, download, move to a folder, cancel). */
 
 interface Detail {
   doc: DocRow & { message: string | null; sha256: string };
   copies: Array<{ email: string; sentAt: string | null }>;
+  /** 0480: key controllers (a status email after each signature) */
+  controllers?: string[];
   events: DocEvent[];
   folders: Array<{ id: string; name: string; colour: string }>;
   /** 0321: the Slack channel this request posts its progress to */
@@ -32,6 +37,8 @@ export default function DetailPage({ id }: { id: string }) {
   const [preview, setPreview] = useState("");
   const [now] = useState(() => Date.now());
   const [slackCh, setSlackCh] = useState<string | null>(null);
+  /* 0480: the "add a key controller" box (null = closed) */
+  const [ctl, setCtl] = useState<string | null>(null);
   /* 0459: the daily update form (null = closed) */
   const [daily, setDaily] = useState<{ to: string[]; time: string; title: string; links: Record<string, string>; drop: string[] } | null>(null);
   /* 0403: no envelopes left when sending this draft: ask them to buy (Stripe brings them back here) */
@@ -75,6 +82,19 @@ export default function DetailPage({ id }: { id: string }) {
     if (!r.ok) return setErr(j.error || "Could not save that.");
     setSlackCh(null);
     setToast(j.channel ? "Slack updates on: opens, codes and signatures will be posted there." : "Slack updates off.");
+    void load();
+  }
+
+  /* 0480: add a key controller to a request still being signed */
+  async function addController() {
+    setBusy("controller");
+    setErr("");
+    const r = await fetch(`/api/fd-sign/${id}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "controller", email: ctl ?? "" }) });
+    const j = await r.json().catch(() => ({}));
+    setBusy("");
+    if (!r.ok) return setErr(j.error || "Could not add them.");
+    setToast(`${(ctl ?? "").trim()} will get a status email after each signature from now on.`);
+    setCtl(null);
     void load();
   }
 
@@ -289,7 +309,7 @@ export default function DetailPage({ id }: { id: string }) {
                         </span>
                         <p>
                           <b>
-                            {doc.signed} of {doc.total} signed
+                            {doc.signed} of {doc.total} {doc.signers.some((x) => x.does !== "sign") ? "done" : "signed"}
                           </b>
                           {open && left > 0 && <> · {left} remaining</>}
                         </p>
@@ -313,13 +333,17 @@ export default function DetailPage({ id }: { id: string }) {
                             <div className="fds-subs">
                               {s.invitedAt && <span>Emailed {when(s.invitedAt)}</span>}
                               {s.viewedAt && <span>Opened {when(s.viewedAt)}</span>}
-                              {s.signedAt && <span>Signed {dayTime(s.signedAt)}</span>}
+                              {s.signedAt && (
+                                <span>
+                                  {doneWord(s.does)} {dayTime(s.signedAt)}
+                                </span>
+                              )}
                             </div>
                           )}
                         </div>
                         <span className="side">
                           {s.status === "signed" ? (
-                            <span className="fds-pill completed">Signed</span>
+                            <span className="fds-pill completed">{doneWord(s.does)}</span>
                           ) : now ? (
                             <span className="fds-pill waiting">{s.viewedAt ? "Opened" : "Emailed"}</span>
                           ) : doc.status === "cancelled" ? (
@@ -343,6 +367,29 @@ export default function DetailPage({ id }: { id: string }) {
                       <span className="side">Copy</span>
                     </div>
                   ))}
+                  {/* 0480: key controllers: a status email after each signature (names and times only, never a link) */}
+                  {doc.status !== "draft" && ((d.controllers ?? []).length > 0 || doc.status === "waiting" || doc.status === "waiting_me") && (
+                    <div className="fds-sha" style={{ wordBreak: "normal" }}>
+                      <b>Key controllers:</b> {(d.controllers ?? []).length ? (d.controllers ?? []).join(", ") : "none"}{" "}
+                      {(doc.status === "waiting" || doc.status === "waiting_me") &&
+                        (ctl === null ? (
+                          <button type="button" className="fds-btn sm ghost" style={{ marginLeft: 6 }} disabled={!!busy} onClick={() => setCtl("")}>
+                            Add
+                          </button>
+                        ) : (
+                          <span style={{ display: "inline-flex", gap: 6, alignItems: "center", flexWrap: "wrap", marginTop: 6 }}>
+                            <input className="fds-inp" style={{ width: 240, padding: "6px 9px" }} type="email" aria-label="Key controller's email" placeholder="name@company.com" value={ctl} onChange={(e) => setCtl(e.target.value)} autoComplete="off" spellCheck={false} />
+                            <button type="button" className="fds-btn sm gold" disabled={!!busy || !ctl.trim()} onClick={() => void addController()}>
+                              {busy === "controller" ? "Adding…" : "Add"}
+                            </button>
+                            <button type="button" className="fds-btn sm ghost" disabled={!!busy} onClick={() => setCtl(null)}>
+                              Cancel
+                            </button>
+                            <small style={{ display: "block", width: "100%" }}>They get a status email after each signature (who has signed and who hasn&rsquo;t, names and times only, never a link to the document), and can then be added to the daily update.</small>
+                          </span>
+                        ))}
+                    </div>
+                  )}
                   {/* 0321 (Rachel): a line in a Slack channel when someone opens it, confirms their code or signs */}
                   {doc.status !== "draft" && (
                     <div className="fds-sha" style={{ wordBreak: "normal" }}>
@@ -392,7 +439,7 @@ export default function DetailPage({ id }: { id: string }) {
                       ) : (
                         <span style={{ display: "flex", gap: 8, flexDirection: "column", marginTop: 8 }}>
                           <span style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
-                            {[...new Map([...doc.signers.map((s) => [s.email.toLowerCase(), s.name] as const), ...d.copies.map((c) => [c.email.toLowerCase(), c.email] as const)]).entries()].map(([email, name]) => (
+                            {[...new Map([...doc.signers.map((s) => [s.email.toLowerCase(), s.name] as const), ...d.copies.map((c) => [c.email.toLowerCase(), c.email] as const), ...(d.controllers ?? []).map((c) => [c.toLowerCase(), c] as const)]).entries()].map(([email, name]) => (
                               <label key={email} style={{ display: "inline-flex", gap: 6, alignItems: "center" }}>
                                 <input type="checkbox" checked={daily.to.includes(email)} onChange={(e) => setDaily({ ...daily, to: e.target.checked ? [...daily.to, email] : daily.to.filter((x) => x !== email) })} />
                                 {name}

@@ -1,6 +1,7 @@
 import "server-only";
 import { isExpired, LINK_DAYS } from "./service";
 import type { OwnedEnvelope, SignEvent, Signer, SignStore } from "./store";
+import { approvesOnly, type Order } from "./order";
 
 /**
  * FD Sign for everyone: what "My documents" shows. Plain data for the pages
@@ -22,10 +23,11 @@ export interface DocRow {
   total: number;
   waitingFor: string | null;
   last: { text: string; at: string };
-  signers: Array<{ id: string; name: string; email: string; position: number; status: Signer["status"]; signedAt: string | null; viewedAt: string | null; invitedAt: string | null; me: boolean }>;
+  signers: Array<{ id: string; name: string; email: string; position: number; status: Signer["status"]; signedAt: string | null; viewedAt: string | null; invitedAt: string | null; me: boolean; /** 0480: what this person does, so an approver or a filler is never shown as "Signed" */ does: "sign" | "approve" | "fill" }>;
 }
 
-export function docRow(e: OwnedEnvelope, myEmail: string): DocRow {
+/** `order` (0480): the envelope's signing order, when the caller has it; without it everyone is shown as signing. */
+export function docRow(e: OwnedEnvelope, myEmail: string, order?: Order): DocRow {
   const signers = [...e.signers].sort((a, b) => a.position - b.position);
   const signed = signers.filter((s) => s.status === "signed").length;
   const now = signers.find((s) => s.status === "invited") ?? null;
@@ -64,6 +66,7 @@ export function docRow(e: OwnedEnvelope, myEmail: string): DocRow {
       viewedAt: s.viewed_at,
       invitedAt: s.invited_at,
       me: s.email.toLowerCase() === myEmail,
+      does: order && approvesOnly(order, s.position) ? ("approve" as const) : order && order.fill.includes(s.position) ? ("fill" as const) : ("sign" as const),
     })),
   };
 }
@@ -89,6 +92,8 @@ const EVENT_TEXT: Record<string, string> = {
   /* 0347: FD Sign links */
   fd_signed: "Sender signed once, before sending (FD Sign link)",
   presigned: "Already signed by the sender (on the document)",
+  /* 0480 */
+  controller_added: "Key controller added",
 };
 
 export interface DocEvent {
@@ -105,7 +110,7 @@ export async function docEvents(store: SignStore, envelopeId: string, signers: S
     .filter((e) => EVENT_TEXT[e.event])
     .map((e) => {
       const s = e.signer_id ? signers.find((x) => x.id === e.signer_id) : null;
-      return { at: e.at, text: EVENT_TEXT[e.event], who: s ? s.name : e.event === "copy_sent" ? e.detail : null, ip: e.ip ? maskIp(e.ip) : null };
+      return { at: e.at, text: EVENT_TEXT[e.event], who: s ? s.name : e.event === "copy_sent" || e.event === "controller_added" ? e.detail : null, ip: e.ip ? maskIp(e.ip) : null };
     })
     .reverse();
 }
