@@ -1,6 +1,7 @@
 import "server-only";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { createClient } from "@/lib/supabase/server";
+import { isAdminClientConfigured, supabaseAdmin } from "@/lib/supabase/admin";
 import { demoBlocked, demoEmails } from "./demo-store";
 import type { CosecEmail, EmailAttachment, Party } from "./emails";
 
@@ -46,7 +47,12 @@ export const toEmail = (r: Row): CosecEmail => ({
 export async function emailsFor(slug: string): Promise<CosecEmail[]> {
   if (!isSupabaseConfigured()) return demoEmails().filter((e) => (e as CosecEmail & { slug?: string }).slug === slug);
   const db = await createClient();
-  const { data, error } = await db.from("cosec_emails").select(`${COLS}, cosec_companies!inner(slug)`).eq("cosec_companies.slug", slug).order("sent_at", { ascending: false }).limit(2000);
+  /* 0474: by the company's id, not a join on cosec_companies, which a member's login can no longer read directly.
+     public.cosec_emails' own rules (supabase/158) still decide which emails this login gets. */
+  const id = await companyIdOf(slug);
+  const { data, error } = id
+    ? await db.from("cosec_emails").select(COLS).eq("company_id", id).order("sent_at", { ascending: false }).limit(2000)
+    : await db.from("cosec_emails").select(`${COLS}, cosec_companies!inner(slug)`).eq("cosec_companies.slug", slug).order("sent_at", { ascending: false }).limit(2000);
   if (error || !data) return [];
   return (data as unknown as Row[]).map(toEmail);
 }
@@ -61,3 +67,10 @@ export async function blockedList(): Promise<string[]> {
 
 export const EMAIL_COLUMNS = COLS;
 export type EmailRow = Row;
+
+/** 0474: a company's id from its slug, read with the service key (the slug is already checked by the page). null without the key. */
+export async function companyIdOf(slug: string): Promise<string | null> {
+  if (!isAdminClientConfigured()) return null;
+  const r = await supabaseAdmin().from("cosec_companies").select("id").eq("slug", slug).maybeSingle();
+  return (r.data as { id: string } | null)?.id ?? null;
+}

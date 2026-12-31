@@ -3,6 +3,7 @@ import { cache } from "react";
 import { createClient } from "@/lib/supabase/server";
 import { isAdminClientConfigured, supabaseAdmin } from "@/lib/supabase/admin";
 import type { CosecCompany, CosecData } from "./types";
+import { mergeCompanies } from "./client-view";
 
 /** A row of public.cosec_companies (157) as the page uses it. Row-level
  *  security gives a row only to Founders Doc admins and the company's members. */
@@ -49,13 +50,44 @@ export const loadCompany = cache(async (slug: string): Promise<CosecCompany | nu
   const read = (cols: string) => db.from("cosec_companies").select(cols).eq("slug", slug).maybeSingle();
   let res = await read(COLUMNS);
   if (noColumn(res.error)) res = await read(BASE);
-  if (res.error || !res.data) return null;
-  return toCompany(res.data as unknown as Row);
+  if (!res.error && res.data) return toCompany(res.data as unknown as Row);
+  /* 0474: a member's own login (not the team, not the owner) is read here, on the server */
+  const mine = await memberRows(await signedInEmail(db), slug);
+  return mine[0] ?? null;
 });
 
 export async function loadCompanies(): Promise<CosecCompany[]> {
   const db = await createClient();
   const read = (cols: string) => db.from("cosec_companies").select(cols).order("name");
+  let res = await read(COLUMNS);
+  if (noColumn(res.error)) res = await read(BASE);
+  const own = res.error || !res.data ? [] : (res.data as unknown as Row[]).map(toCompany);
+  /* 0474: plus the companies the signed-in address is a member of, read on the server */
+  return mergeCompanies(own, await memberRows(await signedInEmail(db), null));
+}
+
+const signedInEmail = async (db: Awaited<ReturnType<typeof createClient>>) => {
+  const { data } = await db.auth.getUser();
+  return (data.user?.email ?? "").trim().toLowerCase();
+};
+
+/**
+ * 0474 (security review, item 7): the company rows a member's login may see, read with the service key. The database
+ * no longer hands a member the raw row (supabase/cosec_client_read_v1.sql), because the row also carries the team's parts;
+ * the page passes what it reads here through forClientView, so the browser only ever gets the client's parts.
+ * The same rule as public.cosec_can: the signed-in address is on public.cosec_members for that company.
+ * `slug` null: every company of that address.
+ */
+async function memberRows(email: string, slug: string | null): Promise<CosecCompany[]> {
+  if (!email || !isAdminClientConfigured()) return [];
+  const admin = supabaseAdmin();
+  const m = await admin.from("cosec_members").select("company_id").eq("email", email);
+  const ids = ((m.data ?? []) as Array<{ company_id: string }>).map((x) => x.company_id);
+  if (m.error || !ids.length) return [];
+  const read = (cols: string) => {
+    const q = admin.from("cosec_companies").select(cols).in("id", ids);
+    return slug ? q.eq("slug", slug) : q;
+  };
   let res = await read(COLUMNS);
   if (noColumn(res.error)) res = await read(BASE);
   if (res.error || !res.data) return [];

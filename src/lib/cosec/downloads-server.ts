@@ -22,7 +22,11 @@ export const switches = () => ({
 
 /** the files a client's own login may open on this dashboard (its documents, and the attachments of emails shown to it) */
 export async function clientPaths(db: SupabaseClient, company: CosecCompany): Promise<Set<string>> {
-  const shown = await db.from("cosec_emails").select("attachments, cosec_companies!inner(slug)").eq("cosec_companies.slug", company.slug).eq("visibility", "client").eq("locked", false).limit(2000);
+  /* 0474: by the company's id (a member's login can no longer read cosec_companies directly); cosec_emails' own rules still apply */
+  const id = await companyId(company.slug);
+  const shown = id
+    ? await db.from("cosec_emails").select("attachments").eq("company_id", id).eq("visibility", "client").eq("locked", false).limit(2000)
+    : await db.from("cosec_emails").select("attachments, cosec_companies!inner(slug)").eq("cosec_companies.slug", company.slug).eq("visibility", "client").eq("locked", false).limit(2000);
   return clientFilePaths(company, ((shown.data ?? []) as Array<{ attachments: Array<{ path?: string }> | null }>).map((e) => ({ attachments: (e.attachments ?? []) as never })));
 }
 
