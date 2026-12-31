@@ -527,3 +527,15 @@ body:has(.fdsign:not(.fs-adm)) .strip-warn {
 .fs-lk-gate { color: var(--grey-5); font-size: 14px; line-height: 1.55; margin: 0 0 14px; }
 .fs-lk-notme { background: none; border: 0; padding: 0; font: inherit; color: inherit; text-decoration: underline; cursor: pointer; }
 .fs-lk-doc + .fs-lk-h2 { margin-top: 24px; }
+
+/* 0481: Founders Doc's approver: client, live updates, completion email */
+.fs-setup { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--fs-line); text-align: left; }
+.fs-setup h3 { font-size: 15px; margin: 0 0 12px; }
+.fs-setup-q { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }
+.fs-setup-q > b { font-size: 13.5px; }
+.fs-setup-q > small { color: var(--grey-5); font-size: 12px; line-height: 1.45; }
+.fs-setup-q input:not([type="checkbox"]), .fs-setup-q select { width: 100%; height: 38px; border: 1px solid var(--fs-line); border-radius: 8px; padding: 0 10px; font: inherit; font-size: 13px; background: var(--fs-card); color: var(--black); }
+.fs-setup-q input:focus, .fs-setup-q select:focus { outline: none; border-color: var(--gold); box-shadow: 0 0 0 3px var(--fs-ring); }
+.fs-setup-list { display: flex; flex-direction: column; gap: 6px; }
+.fs-setup-list label { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; }
+.fs-setup-list small { color: var(--grey-5); }
