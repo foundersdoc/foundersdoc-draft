@@ -305,3 +305,16 @@ ${released ? `<div style="${F}font-size:13px;line-height:20px;color:#6b7280;marg
 </table></td></tr></table></body></html>`;
   return { subject, html, text };
 }
+
+/**
+ * 0480 (PU, 31 Dec: "adding a key controller after sending"): check an address the sender adds to a request already
+ * out for signing. Returns the tidy address, or why it can't be added. At most 10 key controllers on one request.
+ */
+export function cleanController(raw: unknown, already: string[], signers: string[]): { email: string } | string {
+  const email = String(raw ?? "").trim().toLowerCase();
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || email.length > 200) return "Enter one email address.";
+  if (already.map((e) => e.toLowerCase()).includes(email)) return "They already get the status emails.";
+  if (signers.map((e) => e.toLowerCase()).includes(email)) return "They are already signing this request, so they already see its progress.";
+  if (already.length >= 10) return "A request can have at most 10 key controllers.";
+  return { email };
+}
