@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { clientFilePaths, forClientView } from "./client-view";
+import { clientFilePaths, forClientView, mergeCompanies } from "./client-view";
 import { visitLine, visitStep } from "./visits";
 import type { CosecCompany } from "./types";
 
@@ -95,4 +95,13 @@ test("0452 billing hidden: the client gets no invoices, no retainer and no invoi
   assert.equal(isBillingDocument({ title: "Invoice INV-1117", folder: "Other" }), true);
   const shown = forClientView({ ...c, data: { ...c.data, billingHidden: undefined } } as C);
   assert.equal(shown.data.invoices?.length, 1, "not hidden: unchanged");
+});
+
+test("0474: the team's/owner's list and the member's list merge, each company once, by name", () => {
+  const a: CosecCompany = { slug: "zeta", name: "Zeta TEST Pte. Ltd.", fye: "12-31", data: {} };
+  const b: CosecCompany = { slug: "alpha", name: "Alpha TEST Pte. Ltd.", fye: "12-31", data: {} };
+  const out = mergeCompanies([a], [b, { ...a, name: "Zeta again" }]);
+  assert.deepEqual(out.map((x) => x.slug), ["alpha", "zeta"]);
+  assert.equal(out[1].name, "Zeta TEST Pte. Ltd.");
+  assert.deepEqual(mergeCompanies([], []), []);
 });

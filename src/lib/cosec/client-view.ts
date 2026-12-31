@@ -41,3 +41,10 @@ export function clientFilePaths(c: CosecCompany, shownEmails: Pick<CosecEmail, "
   for (const e of shownEmails) for (const a of e.attachments ?? []) if (a.path) out.add(a.path);
   return out;
 }
+
+/** 0474: the team's or owner's list and the member's list in one, each company once, by name. */
+export function mergeCompanies(a: CosecCompany[], b: CosecCompany[]): CosecCompany[] {
+  const out = new Map<string, CosecCompany>();
+  for (const c of [...a, ...b]) if (!out.has(c.slug)) out.set(c.slug, c);
+  return [...out.values()].sort((x, y) => x.name.localeCompare(y.name));
+}
